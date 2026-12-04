@@ -1,0 +1,28 @@
+# Architecture
+
+## Foundation
+
+FastAPI serves an HTTP liveness check on `/health`. The check indicates that the web process can serve requests and performs no dependency probes. The same Python 3.12 app runs locally and on the Render Free web service. GitHub Actions runs Pytest on pull requests and pushes to main.
+
+## Module boundaries
+
+| Path | Purpose |
+| --- | --- |
+| `app/` | FastAPI routes and future administration UI |
+| `agents/` | Editorial and data workflows |
+| `providers/` | Adapters for scores, news, and AI services |
+| `publishers/` | Meta Graph API and future X API adapters |
+| `database/` | Supabase persistence and migrations |
+| `config/` | Runtime configuration |
+| `prompts/` | Versioned editorial and visual prompts |
+| `brand/` | Brand guidelines and assets |
+| `templates/` | Reusable layouts and rendering templates |
+| `tests/` | Automated verification |
+| `docs/` | Architecture, agent contracts, and roadmap |
+| `.github/workflows/` | CI and future scheduled workflows |
+
+## Planned data flow
+
+Scheduled GitHub Actions will invoke the orchestrator. Provider adapters will normalize licensed football and basketball data and news into source-linked records. Supabase Free will store structured records and media assets. Editorial agents will turn those records into draft stories and visuals. Fact checking and human approval will gate the publishing queue. A publisher will send approved assets to Facebook and later to X. The Render dashboard will support authenticated review and operational visibility.
+
+Use UTC timestamps, stable source IDs, and idempotent writes so retries can resume without duplicating records or posts. Treat publishing as an explicit opt-in and retain platform post IDs for reconciliation. Keep publishing credentials scoped to the publishing job and redact them from logs.

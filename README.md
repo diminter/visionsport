@@ -1,61 +1,30 @@
-# visionsport
-Multimedia automation for sport
+# Vision Sport
 
+Vision Sport is an automated football and basketball media platform. The foundation provides a FastAPI service, a health check, and a Python 3.12 CI workflow.
 
-EPIC-01 — Project Foundation
-- [ ] Создать GitHub Private Repository
-- [ ] Подготовить AGENTS.md и техническую документацию
-- [ ] Настроить структуру Python-проекта
-- [ ] Настроить CI/CD и Pytest
-- [ ] Подготовить конфигурацию Render
+## Run locally
 
-EPIC-02 — Sports Data Integration
-- [ ] Подключить Supabase
-- [ ] Создать модели и миграции БД
-- [ ] Реализовать Football Data Agent
-- [ ] Реализовать Basketball Data Agent
-- [ ] Добавить управление лигами
-- [ ] Проверить источники и лицензии
+Create a virtual environment with Python 3.12 and activate it.
 
-EPIC-03 — AI Editorial System
-- [ ] Реализовать Master Orchestrator
-- [ ] Создать Content Strategy Agent
-- [ ] Подключить AI Journalist
-- [ ] Реализовать Fact Checker
-- [ ] Добавить Comic Story Agent
+```bash
+python -m venv .venv
+source .venv/bin/activate
+```
 
-EPIC-04 — Visual Content Engine
-- [ ] Подготовить Brand Book
-- [ ] Создать SVG-шаблоны
-- [ ] Реализовать Banner Designer
-- [ ] Добавить AI Image Provider
-- [ ] Проверить размеры и качество баннеров
+On Windows PowerShell, activate it with `.\.venv\Scripts\Activate.ps1`.
 
-EPIC-05 — Social Media Integration
-- [ ] Подключить Facebook Graph API
-- [ ] Подключить X API
-- [ ] Реализовать Publishing Queue
-- [ ] Настроить защиту от дубликатов
-- [ ] Добавить ручное согласование
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest tests
+python -m uvicorn app.main:app --reload
+```
 
-EPIC-06 — Admin Dashboard
-- [ ] Создать FastAPI Backend
-- [ ] Добавить авторизацию
-- [ ] Создать Content Manager
-- [ ] Создать League Manager
-- [ ] Добавить просмотр баннеров
-- [ ] Развернуть на Render
+`GET http://127.0.0.1:8000/health` returns HTTP 200 with `{"status":"ok"}`. The app starts without credentials or external services.
 
-EPIC-07 — Automation and Monitoring
-- [ ] Настроить ежедневные GitHub Actions
-- [ ] Добавить Results Monitor
-- [ ] Подключить News Scout
-- [ ] Настроить Telegram Notifications
-- [ ] Добавить контроль API-расходов
-- [ ] Протестировать аварийные сценарии
+## Deployment
 
-EPIC-08 — Marketing Intelligence
-- [ ] Собирать метрики публикаций
-- [ ] Реализовать Marketing Agent
-- [ ] Создать еженедельные отчеты
-- [ ] Добавить анализ эффективности контента
+After review, connect the repository to Render using the included Blueprint. It specifies a Free Python web service, installs runtime dependencies, and checks `/health`. Trigger deployments manually. Current functionality requires no Render secrets.
+
+Automatic publishing is disabled by default. The keys in `.env.example` describe future integration settings, and the health service does not load them.
+
+See the [architecture](docs/ARCHITECTURE.md), [runtime agent contracts](docs/AGENTS.md), and [roadmap](docs/ROADMAP.md).

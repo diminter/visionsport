@@ -1,0 +1,1 @@
+"""Vision Sport web application."""
