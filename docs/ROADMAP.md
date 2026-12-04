@@ -30,7 +30,8 @@
 - [ ] Проверить размеры и качество баннеров
 
 ## EPIC-05 — Social Media Integration
-- [ ] Подключить Facebook Graph API
+- [x] VS-002 — Add the manual read-only Facebook Graph API connection check.
+- [ ] Implement Facebook publishing behind human approval.
 - [ ] Подключить X API
 - [ ] Реализовать Publishing Queue
 - [ ] Настроить защиту от дубликатов
