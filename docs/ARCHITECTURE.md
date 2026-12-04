@@ -26,3 +26,9 @@ FastAPI serves an HTTP liveness check on `/health`. The check indicates that the
 Scheduled GitHub Actions will invoke the orchestrator. Provider adapters will normalize licensed football and basketball data and news into source-linked records. Supabase Free will store structured records and media assets. Editorial agents will turn those records into draft stories and visuals. Fact checking and human approval will gate the publishing queue. A publisher will send approved assets to Facebook and later to X. The Render dashboard will support authenticated review and operational visibility.
 
 Use UTC timestamps, stable source IDs, and idempotent writes so retries can resume without duplicating records or posts. Treat publishing as an explicit opt-in and retain platform post IDs for reconciliation. Keep publishing credentials scoped to the publishing job and redact them from logs.
+
+## Facebook connection diagnostics
+
+The manual GitHub Actions workflow runs only on main. The connection agent reads typed configuration from the step environment and uses a read-only Graph API adapter to inspect the Page token and retrieve Page identity. It checks the issuing app, token type, expiration, and required scopes, and writes a sanitized job summary. The FastAPI health check remains independent of this integration.
+
+See the [Facebook integration guide](FACEBOOK_INTEGRATION.md) for workflow instructions, credential rotation, and troubleshooting.
