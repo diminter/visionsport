@@ -1,9 +1,12 @@
-"""Read-only Facebook Graph API adapter."""
+"""Facebook Graph API transport and Page endpoints."""
 
 import json
+import re
+from dataclasses import dataclass
 from collections.abc import Callable
 from http.client import HTTPException, IncompleteRead
 from typing import BinaryIO, ContextManager
+from uuid import uuid4
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -15,6 +18,8 @@ MAX_RESPONSE_BYTES = 64 * 1024
 Transport = Callable[[Request, float], ContextManager[BinaryIO]]
 
 RECOMMENDATIONS = {
+    "invalid_media": "Select a supported upload format.",
+    "invalid_destination": "Verify the configured Page ID and Graph API version.",
     "redirect": "Meta returned a redirect. Verify the Graph API version and retry.",
     "rate_limited": "Meta rate limited the request. Retry later.",
     "authentication": "Meta rejected a credential. Verify and rotate the relevant token or app secret.",
@@ -115,6 +120,18 @@ def _http_error(exc: HTTPError) -> FacebookAPIError:
     return _api_error(exc.code, payload, cause=body_error or exc)
 
 
+@dataclass(frozen=True, repr=False)
+class FacebookPublication:
+    post_id: str | None
+    photo_id: str | None = None
+
+
+def _publication_id(value: object) -> str | None:
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,32}(?:_[0-9]{1,32})?", value):
+        return value
+    return None
+
+
 class FacebookClient:
     def __init__(
         self,
@@ -143,9 +160,63 @@ class FacebookClient:
     def get_page_identity(self) -> dict:
         return self._get("me", {"fields": "id,name"}, self._config.page_token)
 
+    def publish_text(self, message: str) -> FacebookPublication:
+        body = urlencode({"message": message}, encoding="utf-8").encode("ascii")
+        payload = self._post("feed", body, "application/x-www-form-urlencoded; charset=UTF-8")
+        post_id = self._safe_id(payload.get("id"))
+        if post_id is None:
+            raise FacebookAPIError("invalid_response")
+        return FacebookPublication(post_id)
+
+    def publish_photo(self, message: str, image: bytes, mime_type: str) -> FacebookPublication:
+        # Field names and filename are fixed, and the media type is allowlisted.
+        extension = {"image/png": "png", "image/jpeg": "jpg"}.get(mime_type)
+        if extension is None:
+            raise FacebookAPIError("invalid_media")
+        caption = message.encode("utf-8")
+        boundary = uuid4().hex
+        while boundary.encode("ascii") in caption or boundary.encode("ascii") in image:
+            boundary = uuid4().hex
+        body = b"".join((
+            f'--{boundary}\r\nContent-Disposition: form-data; name="caption"\r\n'
+            'Content-Type: text/plain; charset=UTF-8\r\n\r\n'.encode("ascii"),
+            caption,
+            f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="source"; filename="image.{extension}"\r\n'
+            f'Content-Type: {mime_type}\r\n\r\n'.encode("ascii"),
+            image,
+            f"\r\n--{boundary}--\r\n".encode("ascii"),
+        ))
+        payload = self._post("photos", body, f"multipart/form-data; boundary={boundary}")
+        photo_id = self._safe_id(payload.get("id"))
+        post_id = self._safe_id(payload.get("post_id"))
+        if post_id is None and photo_id is None:
+            raise FacebookAPIError("invalid_response")
+        return FacebookPublication(post_id, photo_id)
+
+    def _safe_id(self, value: object) -> str | None:
+        identifier = _publication_id(value)
+        if identifier in (self._config.app_secret, self._config.page_token):
+            return None
+        return identifier
+
+    def _post(self, edge: str, body: bytes, content_type: str) -> dict:
+        config = self._config
+        if not re.fullmatch(r"[0-9]+", config.page_id) or not re.fullmatch(r"v[0-9]+\.[0-9]+", config.api_version):
+            raise FacebookAPIError("invalid_destination")
+        url = f"{GRAPH_ORIGIN}/{config.api_version}/{config.page_id}/{edge}"
+        request = Request(url, data=body, headers={
+            "Authorization": f"Bearer {config.page_token}",
+            "Accept": "application/json",
+            "Content-Type": content_type,
+        }, method="POST")
+        return self._send(request)
+
     def _get(self, endpoint: str, params: dict[str, str], bearer: str) -> dict:
         url = f"{GRAPH_ORIGIN}/{self._config.api_version}/{endpoint}?{urlencode(params)}"
         request = Request(url, headers={"Authorization": f"Bearer {bearer}", "Accept": "application/json"}, method="GET")
+        return self._send(request)
+
+    def _send(self, request: Request) -> dict:
         status = None
         try:
             with self._transport(request, self._timeout) as response:

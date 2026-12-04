@@ -32,3 +32,9 @@ Use UTC timestamps, stable source IDs, and idempotent writes so retries can resu
 The manual GitHub Actions workflow runs only on main. The connection agent reads typed configuration from the step environment and uses a read-only Graph API adapter to inspect the Page token and retrieve Page identity. It checks the issuing app, token type, expiration, and required scopes, and writes a sanitized job summary. The FastAPI health check remains independent of this integration.
 
 See the [Facebook integration guide](FACEBOOK_INTEGRATION.md) for workflow instructions, credential rotation, and troubleshooting.
+
+## Facebook publication
+
+The publisher agent validates content and computes a stable publication key and approval fingerprint. Dry runs end before any external call. The future live path checks recorded approval and the Page token, then requires a durable registry to claim and record the attempt before the Graph API adapter issues a write. Ambiguous results keep their claim until reconciliation. The local in-memory registry supports tests. Supabase persistence and production activation are future work.
+
+See the [publisher guide](FACEBOOK_PUBLISHER.md) for the persistence contract and operational controls.
