@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from http.client import HTTPException, IncompleteRead
 from typing import BinaryIO, ContextManager
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -13,46 +14,105 @@ GRAPH_ORIGIN = "https://graph.facebook.com"
 MAX_RESPONSE_BYTES = 64 * 1024
 Transport = Callable[[Request, float], ContextManager[BinaryIO]]
 
+RECOMMENDATIONS = {
+    "redirect": "Meta returned a redirect. Verify the Graph API version and retry.",
+    "rate_limited": "Meta rate limited the request. Retry later.",
+    "authentication": "Meta rejected a credential. Verify and rotate the relevant token or app secret.",
+    "access_denied": "Meta denied access. Check app permissions and Page access.",
+    "api_error": "Meta rejected the request. Check the Graph API version and app configuration.",
+    "invalid_response": "Meta returned an invalid response. Verify the Graph API version and response schema.",
+    "invalid_token": "Meta reported the Page token is invalid. Rotate the Page token.",
+    "empty_response": "Meta returned an empty response. Retry and check Meta service status.",
+    "oversized_response": "Meta returned an oversized response. Check whether the endpoint schema changed.",
+    "timeout": "Meta request timed out. Retry later.",
+    "network_error": "The HTTPS connection to Meta failed. Check connectivity and retry.",
+    "response_read_error": "The Meta response could not be read completely. Retry and check Meta service status.",
+}
+
+
+def safe_exception_type(exc: Exception) -> str:
+    # Render only fixed names. Even a custom exception class name can contain sensitive data.
+    for kind in (HTTPError, URLError, TimeoutError, IncompleteRead, HTTPException, EOFError, TypeError,
+                 ValueError, AttributeError, RuntimeError, OSError):
+        if type(exc) is kind:
+            return kind.__name__
+    return "Exception"
+
+
+def _bounded_int(value: object, lower: int, upper: int) -> int | None:
+    return value if type(value) is int and lower <= value <= upper else None
+
 
 class FacebookAPIError(RuntimeError):
-    """An API failure with a fixed, log-safe message."""
+    """Structured failure whose display fields come from a fixed catalog."""
 
-    def __init__(self, code: str, message: str, *, status: int | None = None) -> None:
-        super().__init__(message)
-        self.code = code
-        self.status = status
+    def __init__(
+        self,
+        code: str,
+        *,
+        status: object = None,
+        meta_code: object = None,
+        meta_subcode: object = None,
+        cause: Exception | None = None,
+    ) -> None:
+        self.code = code if code in RECOMMENDATIONS else "api_error"
+        super().__init__(RECOMMENDATIONS[self.code])
+        self.status = _bounded_int(status, 100, 599)
+        self.meta_code = _bounded_int(meta_code, 0, 2**31 - 1)
+        self.meta_subcode = _bounded_int(meta_subcode, 0, 2**31 - 1)
+        self.exception_type = safe_exception_type(cause) if cause is not None else "FacebookAPIError"
 
 
 class NoRedirects(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        # Never forward a bearer header or a token-bearing query to another URL.
+    def http_error_302(self, req, fp, code, msg, headers):
+        # Let urllib's default handler raise HTTPError without parsing Location.
         return None
 
-
-def _api_error(status: int, graph_code: object = None) -> FacebookAPIError:
-    if status == 429 or graph_code in (4, 17, 32, 613):
-        return FacebookAPIError("rate_limited", "Meta rate limited the request. Retry later.", status=status)
-    if status == 401 or graph_code == 190:
-        return FacebookAPIError("authentication", "Meta rejected a credential. Verify and rotate the relevant token or app secret.", status=status)
-    if status == 403 or graph_code in (10, 200):
-        return FacebookAPIError("access_denied", "Meta denied access. Check app permissions and Page access.", status=status)
-    return FacebookAPIError("api_error", "Meta rejected the request. Check the Graph API version and app configuration.", status=status)
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
 
-def _read_json(response: BinaryIO) -> object:
+def _api_error(status: int, payload: object, *, cause: Exception | None = None) -> FacebookAPIError:
+    error = payload.get("error") if isinstance(payload, dict) else None
+    meta_code = _bounded_int(error.get("code"), 0, 2**31 - 1) if isinstance(error, dict) else None
+    meta_subcode = error.get("error_subcode") if isinstance(error, dict) else None
+    if 300 <= status < 400:
+        code = "redirect"
+    elif status == 429 or meta_code in (4, 17, 32, 613):
+        code = "rate_limited"
+    elif status == 401 or meta_code == 190:
+        code = "authentication"
+    elif status == 403 or meta_code in (10, 200):
+        code = "access_denied"
+    else:
+        code = "api_error"
+    return FacebookAPIError(code, status=status, meta_code=meta_code, meta_subcode=meta_subcode, cause=cause)
+
+
+def _read_json(response: BinaryIO, status: int | None) -> object:
     raw = response.read(MAX_RESPONSE_BYTES + 1)
+    if not isinstance(raw, bytes):
+        raise FacebookAPIError("invalid_response", status=status)
     if len(raw) > MAX_RESPONSE_BYTES:
-        raise FacebookAPIError("invalid_response", "Meta returned an oversized response.")
+        raise FacebookAPIError("oversized_response", status=status)
+    if not raw.strip():
+        raise FacebookAPIError("empty_response", status=status)
     try:
         return json.loads(raw)
-    except (ValueError, RecursionError):
-        raise FacebookAPIError("invalid_response", "Meta returned invalid JSON.") from None
+    except (ValueError, RecursionError) as exc:
+        raise FacebookAPIError("invalid_response", status=status, cause=exc) from None
 
 
-def _graph_error(payload: object) -> object:
-    if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
-        return payload["error"].get("code")
-    return None
+def _http_error(exc: HTTPError) -> FacebookAPIError:
+    payload = None
+    body_error = None
+    try:
+        with exc:
+            if not 300 <= exc.code < 400:
+                payload = _read_json(exc, exc.code)
+    except Exception as read_error:
+        # The HTTP status still describes the failure if reading or closing its body fails.
+        body_error = read_error
+    return _api_error(exc.code, payload, cause=body_error or exc)
 
 
 class FacebookClient:
@@ -64,8 +124,14 @@ class FacebookClient:
         timeout: float = 10.0,
     ) -> None:
         self._config = config
-        self._transport = transport if transport is not None else build_opener(ProxyHandler({}), NoRedirects()).open
         self._timeout = timeout
+        if transport is None:
+            opener = build_opener(ProxyHandler({}), NoRedirects())
+
+            def transport(request: Request, timeout: float) -> ContextManager[BinaryIO]:
+                return opener.open(request, timeout=timeout)
+
+        self._transport = transport
 
     def inspect_page_token(self) -> dict:
         return self._get(
@@ -80,27 +146,34 @@ class FacebookClient:
     def _get(self, endpoint: str, params: dict[str, str], bearer: str) -> dict:
         url = f"{GRAPH_ORIGIN}/{self._config.api_version}/{endpoint}?{urlencode(params)}"
         request = Request(url, headers={"Authorization": f"Bearer {bearer}", "Accept": "application/json"}, method="GET")
+        status = None
         try:
             with self._transport(request, self._timeout) as response:
-                payload = _read_json(response)
+                status = _bounded_int(getattr(response, "status", None), 100, 599)
+                if status is not None and 300 <= status < 400:
+                    raise _api_error(status, None)
+                payload = _read_json(response, status)
         except HTTPError as exc:
-            with exc:
-                try:
-                    code = _graph_error(_read_json(exc))
-                except (FacebookAPIError, OSError):
-                    code = None
-                raise _api_error(exc.code, code) from None
-        except TimeoutError:
-            raise FacebookAPIError("timeout", "Meta request timed out. Retry later.") from None
+            raise _http_error(exc) from None
+        except TimeoutError as exc:
+            raise FacebookAPIError("timeout", status=status, cause=exc) from None
         except URLError as exc:
-            if isinstance(exc.reason, TimeoutError):
-                raise FacebookAPIError("timeout", "Meta request timed out. Retry later.") from None
-            raise FacebookAPIError("network_error", "Could not reach Meta over HTTPS. Check connectivity and retry.") from None
-        except OSError:
-            raise FacebookAPIError("network_error", "The HTTPS connection to Meta failed. Retry later.") from None
+            code = "timeout" if isinstance(exc.reason, TimeoutError) else "network_error"
+            raise FacebookAPIError(code, cause=exc) from None
+        except (HTTPException, EOFError) as exc:
+            raise FacebookAPIError("response_read_error", status=status, cause=exc) from None
+        except OSError as exc:
+            code = "response_read_error" if status is not None else "network_error"
+            raise FacebookAPIError(code, status=status, cause=exc) from None
+        except Exception as exc:
+            if status is not None and not isinstance(exc, FacebookAPIError):
+                raise FacebookAPIError("response_read_error", status=status, cause=exc) from None
+            raise
 
+        if status is not None and status >= 400:
+            raise _api_error(status, payload)
         if not isinstance(payload, dict):
-            raise FacebookAPIError("invalid_response", "Meta returned an unexpected response structure.")
+            raise FacebookAPIError("invalid_response", status=status)
         if "error" in payload:
-            raise _api_error(200, _graph_error(payload))
+            raise _api_error(status or 200, payload)
         return payload
