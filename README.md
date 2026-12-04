@@ -28,3 +28,7 @@ After review, connect the repository to Render using the included Blueprint. It 
 Automatic publishing is disabled by default. The keys in `.env.example` describe future integration settings, and the health service does not load them.
 
 See the [architecture](docs/ARCHITECTURE.md), [runtime agent contracts](docs/AGENTS.md), and [roadmap](docs/ROADMAP.md).
+
+## Facebook publisher
+
+Run `python -m agents.facebook_publisher` for an offline smoke test. Automatic publishing is disabled by default. See the [publisher guide](docs/FACEBOOK_PUBLISHER.md) for request validation, approval, and reconciliation.

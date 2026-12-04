@@ -31,7 +31,8 @@
 
 ## EPIC-05 — Social Media Integration
 - [x] VS-002 — Add the manual read-only Facebook Graph API connection check.
-- [ ] Implement Facebook publishing behind human approval.
+- [x] VS-003 — Implement the Facebook publisher foundation, offline dry run, and guarded write path.
+- [ ] Integrate durable Supabase publication and approval persistence before live activation.
 - [ ] Подключить X API
 - [ ] Реализовать Publishing Queue
 - [ ] Настроить защиту от дубликатов

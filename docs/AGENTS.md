@@ -21,3 +21,7 @@ Each agent is planned to accept a typed request and return a typed result. Reque
 | System Guardian | Detect failed runs, stale data, and budget overruns | Run history, checks, and thresholds → incidents and alerts |
 
 The publisher must require both explicit publishing enablement and recorded human approval. A disabled run returns a skipped outcome before any platform call. Scheduled agents and live integrations are reserved for later milestones.
+
+## Facebook publisher foundation
+
+VS-003 implements the Facebook portion of the Social Media Publisher contract. The agent accepts a text or image publication request and returns a dry-run, blocked, duplicate, published, failed, or unknown result. Live mode requires durable claim and attempt persistence, exact-content approval, and verified Page access. Unknown outcomes require operator reconciliation before the key can be claimed again.
