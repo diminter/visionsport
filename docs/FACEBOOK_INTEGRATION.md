@@ -40,3 +40,13 @@ Publishing remains untested. Scope presence and a successful read do not establi
 The app credential authorizes Meta's token inspector and the Page token authorizes `/me`. Meta requires the inspected token as `input_token` in the HTTPS query. Keep request URLs, headers, raw responses, and exception traces out of logs and workflow output. The client blocks redirects and environment proxies. The workflow injects secrets only into the connection step. Use mocked transports for all development and PR tests. Publish, upload, and scheduling operations are outside this workflow.
 
 [Meta Graph API token inspection reference](https://developers.facebook.com/docs/graph-api/reference/debug_token/)
+
+## Diagnostic hotfix findings
+
+The failed [manual run](https://github.com/diminter/visionsport/actions/runs/47370475182) reached the validation step and exited through the generic fallback. Its sanitized log did not record the exception type or HTTP status.
+
+The original client passed its timeout as the second positional argument of `OpenerDirector.open`. urllib interprets that argument as request data. With the original call and a fake socket, the real Python HTTPS request path raised `TypeError` when it tried to send the float as a request body. The previous mocks accepted the float as a timeout, so they missed the defect. This reproduces a failure consistent with the production output. The original run cannot independently confirm the exception or establish credential validity.
+
+The client now passes the timeout by keyword. A regression test runs the default urllib adapter against simulated HTTP wire responses without making live calls. Meta documents `GET /debug_token` with the inspected token in the `input_token` parameter and an app credential for authorization. The request format stays the same.
+
+For failed checks, the summary includes the last attempted stage, an error classification, an allowlisted exception type, and a suggested action. HTTP status and Meta error code and subcode appear when available and validated. For `unexpected_error`, start with the listed stage and reproduce it using fixtures rather than enabling HTTP debugging. A new live check can be dispatched manually from main after review and merge.
