@@ -25,3 +25,7 @@ The publisher must require both explicit publishing enablement and recorded huma
 ## Facebook publisher foundation
 
 VS-003 implements the Facebook portion of the Social Media Publisher contract. The agent accepts a text or image publication request and returns a dry-run, blocked, duplicate, published, failed, or unknown result. Live mode requires durable claim and attempt persistence, exact-content approval, and verified Page access. Unknown outcomes require operator reconciliation before the key can be claimed again.
+
+## Persistent publication state
+
+Use the Supabase registry for durable claims and outcomes when production publishing is separately activated. Approval lookup is read-only to the publisher. Keep trusted database credentials out of ordinary content agents and record reconciliation evidence through the operator process. See the [Supabase integration guide](SUPABASE_INTEGRATION.md).

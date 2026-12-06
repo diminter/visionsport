@@ -32,3 +32,7 @@ See the [architecture](docs/ARCHITECTURE.md), [runtime agent contracts](docs/AGE
 ## Facebook publisher
 
 Run `python -m agents.facebook_publisher` for an offline smoke test. Automatic publishing is disabled by default. See the [publisher guide](docs/FACEBOOK_PUBLISHER.md) for request validation, approval, and reconciliation.
+
+## Supabase persistence
+
+See the [Supabase integration guide](docs/SUPABASE_INTEGRATION.md) for private storage, the durable publication registry, manual migrations, and the isolated PostgreSQL tests.
