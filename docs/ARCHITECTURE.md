@@ -38,3 +38,7 @@ See the [Facebook integration guide](FACEBOOK_INTEGRATION.md) for workflow instr
 The publisher agent validates content and computes a stable publication key and approval fingerprint. Dry runs end before any external call. The future live path checks recorded approval and the Page token, then requires a durable registry to claim and record the attempt before the Graph API adapter issues a write. Ambiguous results keep their claim until reconciliation. The local in-memory registry supports tests. Supabase persistence and production activation are future work.
 
 See the [publisher guide](FACEBOOK_PUBLISHER.md) for the persistence contract and operational controls.
+
+## Durable Supabase persistence
+
+PostgreSQL RPCs claim publication keys and commit state transitions with append-only attempt events. Unknown attempts remain blocked until an operator records evidence. A trusted approval repository supplies exact-content approvals, and private Storage buckets hold content-addressed PNG and JPEG assets. Supabase diagnostics run separately from the FastAPI liveness check. See the [Supabase integration guide](SUPABASE_INTEGRATION.md).

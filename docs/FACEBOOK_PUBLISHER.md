@@ -1,6 +1,6 @@
 # Facebook publisher
 
-VS-003 prepares text and single-image posts for the Vision Sport Facebook Page (`1482824814918153`). Call `FacebookPublisher.execute()` with a typed `PublicationRequest`. The FastAPI service has no publishing route. The manual GitHub workflow has no credentials, and this milestone includes no production registry or approval storage adapter.
+VS-003 prepares text and single-image posts for the Vision Sport Facebook Page (`1482824814918153`). Call `FacebookPublisher.execute()` with a typed `PublicationRequest`. The FastAPI service has no publishing route. The manual GitHub workflow has no credentials, and publishing remains disabled. VS-004 supplies the Supabase registry and read-only approval lookup.
 
 ## Modes and safety controls
 
@@ -31,8 +31,8 @@ Use `publication_key()` to generate the stable key from content ID, edition, pla
 3. For an explicit rejection such as HTTP 429, the agent records a failed outcome. A timeout, server error, malformed success, photo ID without a post ID, or failure to persist the outcome produces `PUBLISH_UNKNOWN`. There is no automatic write retry.
 4. An operator must establish that the worker has stopped before reconciling a stuck attempt. Use Page activity and available IDs as evidence. Record a found post as published, or clear the key for a new claim only after confirming the prior attempt did not publish. If no conclusion is possible, keep the claim blocked. A new edition is a distinct publication and must never be used to bypass reconciliation.
 
-## Future Supabase integration and activation
+## Supabase integration and future activation
 
-Implement a Supabase adapter with a unique key constraint, transactional claim and attempt operations, and compare-and-set transitions keyed by claim ID and expected state. Store durable attempt history, post and photo IDs, timestamps, and reconciliation evidence. Restrict approval, claim, write, and reconciliation operations to trusted roles. Retain stale in-flight claims for operator recovery. Test concurrent workers, crash recovery, revoked approvals, and lost responses against the database before enabling writes.
+The [Supabase integration guide](SUPABASE_INTEGRATION.md) describes the durable registry, approval lookup, migration procedure, and recovery requirements.
 
 After independent approval, connect the durable registry and a trusted editorial approval store. Run offline validation and the read-only Facebook connection workflow. Confirm Page identity, access, approved content, and reconciliation ownership. Only then change the flags in the authorized publishing service for a separately approved live test. The dry-run GitHub workflow remains offline.

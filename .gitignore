@@ -17,3 +17,7 @@ build/
 dist/
 *.egg-info/
 pytest-cache-files-*/
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
