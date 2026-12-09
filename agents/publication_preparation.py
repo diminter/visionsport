@@ -17,11 +17,12 @@ from agents.facebook_publisher import (
 )
 from agents.supabase_connection import check_connection
 from brand.launch_banner import render_banner
+from config.marketing import CampaignCategory
 from config.supabase import SupabaseConfig, SupabaseConfigurationError
 from database.supabase_client import SupabaseClient, SupabaseError
 from database.supabase_drafts import PublicationDraft, SupabaseDraftRepository, parse_schedule, validate_identity
 from database.supabase_storage import StoredMedia, SupabaseStorage
-from providers.publication_media import EXTENSIONS, ManualUpload, MediaPreparationError, MediaSource, TemplateGenerated, read_local_file
+from providers.publication_media import EXTENSIONS, TEMPLATES, ManualUpload, MediaPreparationError, MediaSource, TemplateGenerated, read_local_file
 
 ROOT = Path(__file__).resolve().parents[1]
 LAUNCH_CONTENT_ID = "vision-sport-launch"
@@ -39,6 +40,7 @@ def make_request(
         content_type=ContentType.IMAGE if image is not None else ContentType.TEXT,
         image=MediaAsset(data=image) if image is not None else None,
         mode=PublicationMode.LIVE if live else PublicationMode.DRY_RUN, approval_reference=approval_reference,
+        campaign_category=draft.campaign_category,
     )
 
 
@@ -51,11 +53,12 @@ class PreparedDraft:
 def build_draft(
     *, content_id: str, edition: str, title: str, message: str, scheduled_at: datetime,
     media_source: MediaSource | None = None,
+    campaign_category: CampaignCategory | None = None,
 ) -> PreparedDraft:
     """Validate an input edition and return the exact bytes for preview and persistence."""
     image = media_source.prepare() if media_source else None
     return _build_draft(content_id=content_id, edition=edition, title=title, message=message,
-                        scheduled_at=scheduled_at, image=image)
+                        scheduled_at=scheduled_at, image=image, campaign_category=campaign_category)
 
 
 def _launch_message() -> str:
@@ -64,6 +67,7 @@ def _launch_message() -> str:
 
 def _build_draft(
     *, content_id: str, edition: str, title: str, message: str, scheduled_at: datetime, image: bytes | None,
+    campaign_category: CampaignCategory | None = None,
 ) -> PreparedDraft:
     validate_identity(content_id, edition)
     if not title.strip() or "\x00" in title:
@@ -71,11 +75,14 @@ def _build_draft(
     if "\x00" in message:
         raise InvalidPublication("invalid_message")
     if content_id == LAUNCH_CONTENT_ID and edition == "1" and (
-        title != LAUNCH_TITLE or message != _launch_message() or image != render_banner()
+        title != LAUNCH_TITLE or message != _launch_message() or image != render_banner() or campaign_category is not None
     ):
         raise SupabaseError("launch_edition_reserved")
     key = publication_key(content_id, edition, "facebook", FACEBOOK_PAGE_ID)
-    initial = PublicationDraft(content_id, edition, title, message, scheduled_at, "facebook", FACEBOOK_PAGE_ID, key, "")
+    initial = PublicationDraft(
+        content_id, edition, title, message, scheduled_at, "facebook", FACEBOOK_PAGE_ID, key, "",
+        campaign_category=campaign_category,
+    )
     request = make_request(initial, image)
     prepared = prepare_publication(request, PublisherPolicy())
     media = None
@@ -85,7 +92,7 @@ def _build_draft(
         media = StoredMedia("social-banners", f"{key}/{digest}.{extension}", prepared.mime_type, digest)
     draft = PublicationDraft(
         content_id, edition, title, message, scheduled_at, "facebook", FACEBOOK_PAGE_ID, key,
-        prepared.fingerprint, media, len(image) if image is not None else None,
+        prepared.fingerprint, media, len(image) if image is not None else None, campaign_category,
     )
     return PreparedDraft(draft, image)
 
@@ -115,10 +122,11 @@ def persist_draft(prepared: PreparedDraft, repository: SupabaseDraftRepository, 
 def prepare_draft(
     repository: SupabaseDraftRepository, storage: SupabaseStorage, *, content_id: str, edition: str,
     title: str, message: str, scheduled_at: datetime, image: bytes | None = None,
+    campaign_category: CampaignCategory | None = None,
 ) -> PublicationDraft:
     """Preserve the existing bytes-based preparation API."""
     prepared = _build_draft(content_id=content_id, edition=edition, title=title, message=message,
-                            scheduled_at=scheduled_at, image=image)
+                            scheduled_at=scheduled_at, image=image, campaign_category=campaign_category)
     return persist_draft(prepared, repository, storage)
 
 
@@ -154,7 +162,7 @@ def write_preview(draft: PublicationDraft, image: bytes | None, path: Path = PRE
         "content_id": draft.content_id, "edition": draft.edition, "title": draft.title,
         "scheduled_at": draft.scheduled_at.isoformat(), "platform": draft.platform,
         "page_id": draft.page_id, "publication_key": draft.publication_key,
-        "fingerprint": draft.fingerprint,
+        "fingerprint": draft.fingerprint, "campaign_category": draft.campaign_category,
         **(image_info or dict.fromkeys((
             "image_filename", "image_sha256", "image_width", "image_height", "image_mime_type", "image_size_bytes",
         ))),
@@ -163,6 +171,8 @@ def write_preview(draft: PublicationDraft, image: bytes | None, path: Path = PRE
 
 
 VALIDATION_MESSAGES = {
+    "invalid_campaign_category": "Select a supported marketing category.",
+    "unknown_template": "Select a supported visual template.",
     "unsafe_file_path": "Select a local, nonlinked file inside the working directory.",
     "file_unavailable": "Check that the selected local file exists and is readable.",
     "file_too_large": "The selected file exceeds the supported size limit.",
@@ -189,8 +199,11 @@ def main() -> int:
     parser.add_argument("--edition")
     parser.add_argument("--title")
     parser.add_argument("--message-file")
+    parser.add_argument("--category", type=CampaignCategory, choices=list(CampaignCategory))
     media_options = parser.add_mutually_exclusive_group()
     media_options.add_argument("--image-file")
+    media_options.add_argument("--template", choices=tuple(TEMPLATES))
+    media_options.add_argument("--text-only", action="store_true")
     media_options.add_argument("--template-generated", action="store_true", help="Use the original Pillow banner.")
     parser.add_argument("--normalize-4x5", action="store_true", help="Fit the entire image onto a 1080 × 1350 canvas.")
     parser.add_argument("--scheduled-at")
@@ -198,9 +211,9 @@ def main() -> int:
     args = parser.parse_args()
     if args.normalize_4x5 and not args.image_file:
         parser.error("--normalize-4x5 requires --image-file")
-    if (args.content_id or args.title or args.message_file) and not (args.image_file or args.template_generated):
-        parser.error("Select --image-file or explicitly select --template-generated for a custom draft")
-    custom = any((args.content_id, args.title, args.message_file, args.image_file))
+    custom = any((args.content_id, args.title, args.message_file, args.image_file, args.category, args.template, args.text_only))
+    if custom and not any((args.image_file, args.template, args.template_generated, args.text_only)):
+        parser.error("Select --image-file, --template, --template-generated, or --text-only for a custom draft")
     try:
         if args.image_file:
             extension = Path(args.image_file).suffix
@@ -209,8 +222,10 @@ def main() -> int:
             source = ManualUpload(
                 read_local_file(args.image_file, root=Path.cwd(), limit=MAX_IMAGE_BYTES), extension, args.normalize_4x5,
             )
+        elif args.text_only:
+            source = None
         else:
-            source = TemplateGenerated()
+            source = TemplateGenerated(args.template or "launch")
         message = (
             read_local_file(args.message_file, root=Path.cwd(), limit=256 * 1024).decode("utf-8-sig")
             if args.message_file else _launch_message()
@@ -222,7 +237,7 @@ def main() -> int:
         edition = args.edition or os.getenv("PUBLICATION_EDITION") or ("1" if args.preview_only and not custom else "")
         prepared = build_draft(
             content_id=args.content_id or LAUNCH_CONTENT_ID, edition=edition, title=args.title or LAUNCH_TITLE,
-            message=message, scheduled_at=scheduled_at, media_source=source,
+            message=message, scheduled_at=scheduled_at, media_source=source, campaign_category=args.category,
         )
         draft = prepared.draft
         if not args.preview_only:

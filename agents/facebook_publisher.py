@@ -15,6 +15,7 @@ from PIL import Image
 
 from agents.facebook_connection import check_connection
 from config.facebook import FacebookConfig
+from config.marketing import CampaignCategory
 from database.publication_registry import (
     InMemoryPublicationRegistry, PublicationReconciliationRequired, PublicationRegistry, RegistryState,
 )
@@ -75,6 +76,7 @@ class PublicationRequest:
     mode: PublicationMode = PublicationMode.DRY_RUN
     image: MediaAsset | None = None
     approval_reference: str | None = None
+    campaign_category: CampaignCategory | None = None
 
 
 @dataclass(frozen=True)
@@ -181,7 +183,12 @@ def prepare_publication(request: PublicationRequest, policy: PublisherPolicy) ->
         raise InvalidPublication("invalid_content_type")
 
     image_hash = hashlib.sha256(image).hexdigest() if image is not None else ""
-    fingerprint = _digest(request.idempotency_key, request.content_type, request.message, request.scheduled_at.isoformat(), image_hash)
+    parts = (request.idempotency_key, request.content_type, request.message, request.scheduled_at.isoformat(), image_hash)
+    if request.campaign_category is not None:
+        if not isinstance(request.campaign_category, CampaignCategory):
+            raise InvalidPublication("invalid_campaign_category")
+        parts += (request.campaign_category,)
+    fingerprint = _digest(*parts)
     return PreparedPublication(fingerprint, image, mime_type)
 
 

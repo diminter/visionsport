@@ -10,8 +10,10 @@ from typing import ClassVar, Protocol
 from PIL import Image, ImageOps
 
 from agents.facebook_publisher import MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS
+from brand.corporate_banner import render_corporate_banner
 from brand.launch_banner import NAVY, SIZE, render_banner
 
+TEMPLATES = {"launch": render_banner, "corporate": render_corporate_banner}
 EXTENSIONS = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG"}
 
 
@@ -117,6 +119,10 @@ class ManualUpload:
 @dataclass(frozen=True)
 class TemplateGenerated:
     mode: ClassVar[MediaSourceMode] = MediaSourceMode.TEMPLATE_GENERATED
+    template: str = "launch"
 
     def prepare(self) -> bytes:
-        return render_banner()
+        renderer = TEMPLATES.get(self.template)
+        if renderer is None:
+            raise MediaPreparationError("unknown_template")
+        return renderer()

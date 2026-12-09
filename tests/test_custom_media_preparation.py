@@ -199,3 +199,36 @@ def test_persistent_cli_fails_closed_without_supabase(monkeypatch, capsys):
     ])
     assert preparation.main() == 1
     assert "sb_secret_synthetic" not in capsys.readouterr().out
+
+
+def test_all_marketing_categories_support_manual_artwork_and_bind_fingerprint():
+    from config.marketing import CampaignCategory
+
+    baseline = draft()
+    categorized = [draft(campaign_category=category) for category in CampaignCategory]
+    assert len(categorized) == 13
+    assert {item.draft.publication_key for item in categorized} == {baseline.draft.publication_key}
+    assert len({item.draft.fingerprint for item in categorized} | {baseline.draft.fingerprint}) == 14
+
+
+def test_corporate_and_launch_templates_are_selectable():
+    corporate = TemplateGenerated("corporate").prepare()
+    assert corporate == TemplateGenerated("corporate").prepare()
+    assert corporate != TemplateGenerated("launch").prepare()
+    with Image.open(io.BytesIO(corporate)) as image:
+        assert image.size == (1080, 1350)
+
+
+def test_cli_accepts_categorized_text_only_campaign(monkeypatch, local_dir):
+    copy = local_dir / "copy.txt"
+    copy.write_text("Join our team of stadium reporters.", encoding="utf-8")
+    monkeypatch.setattr(preparation, "PREVIEW_DIR", local_dir)
+    monkeypatch.setattr(sys, "argv", [
+        "publication_preparation", "--content-id", "recruitment", "--edition", "1",
+        "--category", "global-recruitment", "--message-file", str(copy), "--text-only",
+        "--title", "Reporter recruitment", "--scheduled-at", NOW.isoformat(), "--preview-only",
+    ])
+    assert preparation.main() == 0
+    metadata = json.loads((local_dir / "preview.json").read_bytes())
+    assert metadata["campaign_category"] == "global-recruitment"
+    assert metadata["image_filename"] is None

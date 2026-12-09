@@ -5,7 +5,7 @@ The first Vision Sport post is a draft. The publication workflow is manual, defa
 ## Prerequisites
 
 1. Review and merge the change. Verify the unit and isolated PostgreSQL jobs passed.
-2. Follow the [Supabase migration procedure](SUPABASE_INTEGRATION.md). Verify the intended project and review the CLI dry run before an authorized operator applies migrations through `20261209000200`. Confirm the migration list and run **Supabase connection test** from `main`. Its GET checks must pass. Run the separate read-only Facebook connection check for the expected Page.
+2. Follow the [Supabase migration procedure](SUPABASE_INTEGRATION.md). Verify the intended project and review the CLI dry run before an authorized operator applies migrations through `20261209000300`. Confirm the migration list and run **Supabase connection test** from `main`. Its GET checks must pass. Run the separate read-only Facebook connection check for the expected Page.
 3. Verify the hosted gateway in a separate, explicitly authorized nonproduction Supabase project using the procedure below.
 4. Configure the `facebook-live-publication` GitHub Environment before enabling any live run. Restrict its deployment branch to `main`, require an owner-authorized reviewer, and prevent self-review when available. Put the existing secret names and activation variables in that environment. Keep repository-wide activation variables unset. The workflow reference alone does not configure GitHub protection rules. [GitHub environment protection](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
@@ -15,7 +15,7 @@ Run **Prepare Facebook publication** on `main` with an edition and an explicit I
 
 Download the `vision-sport-publication-preview` artifact and open `message.txt`, `banner.png`, and `preview.json`. Check the image checksum, Page, schedule, and approval fingerprint against the run summary and database. GitHub artifacts follow repository access rules. In this public repository, use the workflow only for drafts suitable for GitHub visibility. The Supabase objects remain private. For a local design preview without Supabase, run `python -m agents.publication_preparation --preview-only`.
 
-For the owner's custom comic, use the [local comic import procedure](CUSTOM_COMIC_UPLOAD.md) with edition 2. That flow preserves edition 1 and keeps the preview local. The dispatch guard blocks another edition of the same story while a prior claim is unresolved. Use the exact edition from the reviewed manifest in the approval SQL.
+For updated launch artwork, use the [Custom Media Upload procedure](CUSTOM_MEDIA_UPLOAD.md) with edition 2. That flow preserves edition 1 and keeps the preview local. The dispatch guard blocks another edition of the same story while a prior claim is unresolved. Use the exact edition from the reviewed manifest in the approval SQL.
 
 ## Record editorial approval
 

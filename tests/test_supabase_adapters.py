@@ -54,7 +54,7 @@ def test_config_fails_closed(environment):
 
 def test_diagnostics_use_get_only_and_private_bucket_metadata():
     client, calls = mock_client(
-        {"version": "20261209000200", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True},
+        {"version": "20261209000300", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True, "marketing_ready": True},
         *({"id": bucket, "public": False} for bucket in BUCKETS),
     )
     check_connection(client)
@@ -66,7 +66,7 @@ def test_diagnostics_use_get_only_and_private_bucket_metadata():
 
 def test_diagnostics_reject_public_bucket():
     client, _ = mock_client(
-        {"version": "20261209000200", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True},
+        {"version": "20261209000300", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True, "marketing_ready": True},
         {"id": BUCKETS[0], "public": True},
     )
     with pytest.raises(SupabaseError, match="bucket_mismatch"):

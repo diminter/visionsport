@@ -83,7 +83,7 @@ def test_migration_creates_private_buckets_and_exposes_health():
         ],)).fetchone()[0] == 7
         db.execute("set role service_role")
         assert db.execute("select public.vs_schema_status()").fetchone()[0] == {
-            "version": "20261209000200", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True,
+            "version": "20261209000300", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True, "marketing_ready": True,
         }
 
 
@@ -398,3 +398,26 @@ def test_service_cannot_directly_call_story_guard_internal_rpc():
         db.execute("set role service_role")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             db.execute("select public.vs_authorize_edition_internal(null,null,null,null,null)")
+
+
+def test_marketing_category_is_immutable_and_does_not_modify_legacy_drafts():
+    with connect() as db:
+        legacy_id, _, _ = managed_draft(db)
+        db.execute("set role service_role")
+        creation = """select public.vs_save_marketing_draft(
+            %s,'1',%s,%s,'Recruitment','Join our team','2020-01-01T00:00:00+00:00',
+            'facebook','1482824814918153',null,null,null,null,%s
+        )"""
+        content_id, publication_key = key(), key()
+        assert db.execute(creation, (content_id, publication_key, FINGERPRINT, "global-recruitment")).fetchone()[0]
+        assert db.execute(creation, (content_id, publication_key, FINGERPRINT, "global-recruitment")).fetchone()[0]
+        with pytest.raises(psycopg.errors.RaiseException):
+            db.execute(creation, (content_id, publication_key, FINGERPRINT, "sports-news"))
+        with pytest.raises(psycopg.errors.CheckViolation):
+            db.execute(creation, (key(), key(), FINGERPRINT, "unsupported"))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("update public.content_items set campaign_category = 'sports-news' where content_id = %s", (content_id,))
+        assert db.execute("select campaign_category from public.content_items where content_id = %s",
+                          (content_id,)).fetchone() == ("global-recruitment",)
+        assert db.execute("select campaign_category from public.content_items where content_id = %s",
+                          (legacy_id,)).fetchone() == (None,)

@@ -58,7 +58,7 @@ class HostedFixture:
         path = urlsplit(request.full_url).path
         method = request.get_method()
         if path.endswith("/vs_schema_status"):
-            return pack({"version": SCHEMA_VERSION, "tables_ready": True, "registry_ready": True, "lifecycle_ready": True})
+            return pack({"version": SCHEMA_VERSION, "tables_ready": True, "registry_ready": True, "lifecycle_ready": True, "marketing_ready": True})
         if "/bucket/" in path:
             return pack({"id": path.split("/")[-1], "public": False})
         if path.endswith("/content_items"):
@@ -74,12 +74,12 @@ class HostedFixture:
                 return pack({})
             return pack(self.image)
         data = json.loads(request.data) if request.data else None
-        if path.endswith("/vs_save_publication_draft"):
+        if path.endswith(("/vs_save_publication_draft", "/vs_save_marketing_draft")):
             self.saved += 1
             self.row = {
                 "content_id": data["p_content_id"], "edition": data["p_edition"],
                 "title": data["p_title"], "message": data["p_message"], "scheduled_at": data["p_scheduled_at"],
-                "platform": data["p_platform"], "destination_page_id": data["p_page_id"],
+                "campaign_category": data.get("p_category"), "platform": data["p_platform"], "destination_page_id": data["p_page_id"],
                 "publication_key": data["p_key"], "fingerprint": data["p_fingerprint"], "image_sha256": data["p_image_sha256"],
             }
             if self.image is not None:
@@ -356,3 +356,22 @@ def test_cross_edition_dispatch_conflict_is_reported_without_posting():
     assert result.status is PublicationStatus.BLOCKED
     assert result.reason == "reconciliation_required"
     assert meta.writes == []
+
+
+def test_categorized_draft_round_trips_and_authorizes_with_exact_fingerprint():
+    from agents.publication_preparation import build_draft, persist_draft
+    from config.marketing import CampaignCategory
+
+    hosted = HostedFixture()
+    repository = SupabaseDraftRepository(hosted.client)
+    storage = SupabaseStorage(hosted.client)
+    inputs = dict(content_id="launch", edition="1", title="Coverage", message="Coverage update", scheduled_at=DUE)
+    original = build_draft(**inputs, campaign_category=CampaignCategory.LIVE_SPORTS_DATA)
+    persist_draft(original, repository, storage)
+    assert repository.load("launch", "1") == original.draft
+    with pytest.raises(SupabaseError, match="edition_is_immutable"):
+        persist_draft(build_draft(**inputs, campaign_category=CampaignCategory.SPORTS_NEWS), repository, storage)
+    hosted.approve()
+    meta = MetaFixture(hosted)
+    assert run(hosted, meta).status is PublicationStatus.PUBLISHED
+    assert len(meta.writes) == 1
