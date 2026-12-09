@@ -24,3 +24,6 @@ supabase/.branches/
 
 # Locally rendered publication preview
 publication-preview/
+
+# Unpublished local artwork and copy
+drafts/

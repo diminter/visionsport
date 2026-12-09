@@ -35,6 +35,8 @@
 - [x] VS-004 — Implement the durable Supabase registry, approval lookup, and private storage.
 - [ ] Apply reviewed migrations and verify hosted diagnostics after approval.
 - [x] VS-005 — Implement reviewed launch preparation and transactionally authorized dispatch.
+- [x] VS-005.1 — Add custom comic import, offline previews, and a cross-edition dispatch guard.
+- [ ] VS-006 — Integrate authorized draft preparation and previews into Content Studio.
 - [ ] Configure the protected environment, verify the hosted gateway, and authorize the first real publication.
 - [ ] Подключить X API
 - [ ] Реализовать Publishing Queue

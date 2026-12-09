@@ -6,7 +6,7 @@ from config.supabase import SupabaseConfig, SupabaseConfigurationError
 from database.supabase_client import SupabaseClient, SupabaseError
 from database.supabase_storage import BUCKETS
 
-SCHEMA_VERSION = "20261209000100"
+SCHEMA_VERSION = "20261209000200"
 SAFE_ERRORS = {
     "authentication_failed": "Verify the project secret key.",
     "access_denied": "Check backend privileges and bucket access.",

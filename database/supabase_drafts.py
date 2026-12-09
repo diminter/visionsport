@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 from uuid import UUID
 
+from database.publication_registry import PublicationReconciliationRequired
 from database.supabase_client import SupabaseClient, SupabaseError
 from database.supabase_storage import StoredMedia
 
@@ -103,10 +104,15 @@ class SupabaseDraftRepository:
         return rows[0]
 
     def authorize_dispatch(self, draft: PublicationDraft, approval_reference: str) -> str | None:
-        result = self._client.rpc("vs_authorize_dispatch", {
-            "p_content_id": draft.content_id, "p_edition": draft.edition, "p_key": draft.publication_key,
-            "p_fingerprint": draft.fingerprint, "p_approval": approval_reference,
-        })
+        try:
+            result = self._client.rpc("vs_authorize_dispatch", {
+                "p_content_id": draft.content_id, "p_edition": draft.edition, "p_key": draft.publication_key,
+                "p_fingerprint": draft.fingerprint, "p_approval": approval_reference,
+            })
+        except SupabaseError as exc:
+            if exc.status == 409:
+                raise PublicationReconciliationRequired() from None
+            raise
         if result is None:
             return None
         try:

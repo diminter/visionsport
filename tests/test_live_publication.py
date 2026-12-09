@@ -309,3 +309,50 @@ def test_concurrent_requests_make_one_facebook_write():
         status = list(pool.map(lambda _: run(hosted, meta).status, range(2)))
     assert status.count(PublicationStatus.PUBLISHED) == 1
     assert len(meta.writes) == 1
+
+
+def test_custom_media_uses_exact_normalized_bytes_and_preserves_edition():
+    from agents.publication_preparation import build_draft, persist_draft
+    from providers.publication_media import ManualUpload
+
+    hosted = HostedFixture()
+    repository = SupabaseDraftRepository(hosted.client)
+    storage = SupabaseStorage(hosted.client)
+    raw = io.BytesIO()
+    Image.new("RGB", (32, 24), "yellow").save(raw, format="JPEG")
+    prepared = build_draft(
+        content_id="launch", edition="2", title="Comic", message="Matchday", scheduled_at=DUE,
+        media_source=ManualUpload(raw.getvalue(), ".jpg"),
+    )
+    draft = persist_draft(prepared, repository, storage)
+    assert storage.download(draft.media) == prepared.image == hosted.image
+    assert draft.media.object_path.endswith(".jpg")
+    assert persist_draft(prepared, repository, storage) == draft
+
+    edited = build_draft(
+        content_id="launch", edition="2", title="Comic", message="Edited", scheduled_at=DUE,
+        media_source=ManualUpload(raw.getvalue(), ".jpg"),
+    )
+    with pytest.raises(SupabaseError, match="edition_is_immutable"):
+        persist_draft(edited, repository, storage)
+    assert hosted.row["fingerprint"] == draft.fingerprint
+
+
+def test_cross_edition_dispatch_conflict_is_reported_without_posting():
+    from urllib.error import HTTPError
+
+    hosted = HostedFixture()
+    hosted.prepare()
+    hosted.approve()
+
+    def transport(request, timeout):
+        if request.full_url.endswith("/vs_authorize_dispatch"):
+            raise HTTPError(request.full_url, 409, "fake-token", {}, None)
+        return hosted.transport(request, timeout)
+
+    hosted.client = SupabaseClient(SUPABASE, transport=transport)
+    meta = MetaFixture(hosted)
+    result = run(hosted, meta)
+    assert result.status is PublicationStatus.BLOCKED
+    assert result.reason == "reconciliation_required"
+    assert meta.writes == []

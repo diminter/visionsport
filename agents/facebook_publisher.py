@@ -15,7 +15,9 @@ from PIL import Image
 
 from agents.facebook_connection import check_connection
 from config.facebook import FacebookConfig
-from database.publication_registry import InMemoryPublicationRegistry, PublicationRegistry, RegistryState
+from database.publication_registry import (
+    InMemoryPublicationRegistry, PublicationReconciliationRequired, PublicationRegistry, RegistryState,
+)
 from publishers.facebook import FacebookAPIError, FacebookClient, FacebookPublication, Transport
 
 FACEBOOK_PAGE_ID = "1482824814918153"
@@ -295,6 +297,8 @@ class FacebookPublisher:
                 return PublicationResult(PublicationStatus.DUPLICATE, "publication_key_claimed")
             if self._authorize_dispatch is None:
                 registry.record_attempt(key, claim_id)
+        except PublicationReconciliationRequired:
+            return PublicationResult(PublicationStatus.BLOCKED, "reconciliation_required")
         except Exception:
             return PublicationResult(PublicationStatus.BLOCKED, "registry_unavailable")
 

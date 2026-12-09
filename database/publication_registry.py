@@ -7,6 +7,10 @@ from threading import Lock
 from uuid import uuid4
 
 
+class PublicationReconciliationRequired(RuntimeError):
+    """An unresolved attempt prevents authorization of another edition."""
+
+
 class RegistryState(StrEnum):
     CLAIMED = "claimed"
     ATTEMPTED = "attempted"

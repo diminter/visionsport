@@ -46,3 +46,7 @@ PostgreSQL RPCs claim publication keys and commit state transitions with append-
 ## Controlled publication lifecycle
 
 The preparation workflow stores an immutable edition and verified private media, and supplies an exact preview for editorial review. A database transaction locks the approval, claims the edition, and persists the dispatch authorization and attempt before the external Facebook request. The live workflow is gated by a protected GitHub Environment and separately enabled flags. Read-back verification follows durable outcome persistence. See the [runbook](FIRST_LIVE_PUBLICATION.md).
+
+## Manual comic preparation
+
+The preparation service accepts uploaded bytes through a media-source contract, normalizes manual images, and uses the existing draft and private Storage adapters. Offline previews carry the exact output bytes and fingerprint. The dispatch transaction locks the story as well as the edition so an unresolved attempt cannot be bypassed with a new edition.

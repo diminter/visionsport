@@ -83,7 +83,7 @@ def test_migration_creates_private_buckets_and_exposes_health():
         ],)).fetchone()[0] == 7
         db.execute("set role service_role")
         assert db.execute("select public.vs_schema_status()").fetchone()[0] == {
-            "version": "20261209000100", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True,
+            "version": "20261209000200", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True,
         }
 
 
@@ -338,3 +338,63 @@ def test_dispatch_rolls_back_with_attempt_and_audit_and_rejects_future_schedule(
         future = managed_draft(db, schedule="2999-01-01T00:00:00+00:00")
         with pytest.raises(psycopg.errors.RaiseException):
             authorize(db, future)
+
+
+def test_cross_edition_dispatch_requires_story_reconciliation():
+    with connect() as db:
+        first_id, first_key, first_approval = managed_draft(db)
+        second_key, second_approval = key(), key()
+        db.execute(
+            """select public.vs_save_publication_draft(
+                %s,'2',%s,%s,'Updated','Second message','2020-01-01T00:00:00+00:00',
+                'facebook','1482824814918153',null,null,null,null
+            )""",
+            (first_id, second_key, "b" * 64),
+        )
+        db.execute(
+            """insert into public.editorial_approvals
+                (reference,content_id,edition,fingerprint,approved_by,expires_at)
+                values (%s,%s,'2',%s,'editor',now()+interval '1 hour')""",
+            (second_approval, first_id, "b" * 64),
+        )
+    barrier = Barrier(2)
+    editions = [
+        ("1", first_key, FINGERPRINT, first_approval),
+        ("2", second_key, "b" * 64, second_approval),
+    ]
+
+    def authorize_edition(db, edition):
+        return db.execute(
+            "select public.vs_authorize_dispatch(%s,%s,%s,%s,%s)", (first_id, *edition),
+        ).fetchone()[0]
+
+    def contender(edition):
+        with connect() as db:
+            db.execute("set role service_role")
+            barrier.wait(timeout=10)
+            try:
+                return edition, authorize_edition(db, edition)
+            except psycopg.DatabaseError as exc:
+                assert exc.sqlstate == "PT409"
+                return edition, None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(contender, editions))
+    winners = [(edition, claim_id) for edition, claim_id in results if claim_id is not None]
+    assert len(winners) == 1
+    winner, claim_id = winners[0]
+    loser = next(edition for edition, value in results if value is None)
+    with connect() as db:
+        assert outcome(db, winner[1], claim_id, "unknown")
+        with pytest.raises(psycopg.DatabaseError) as error:
+            authorize_edition(db, loser)
+        assert error.value.sqlstate == "PT409"
+        db.execute("select public.vs_reconcile(%s,%s,'review-evidence',null)", (winner[1], claim_id))
+        assert authorize_edition(db, loser)
+
+
+def test_service_cannot_directly_call_story_guard_internal_rpc():
+    with connect() as db:
+        db.execute("set role service_role")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("select public.vs_authorize_edition_internal(null,null,null,null,null)")

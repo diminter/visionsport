@@ -40,3 +40,7 @@ See the [Supabase integration guide](docs/SUPABASE_INTEGRATION.md) for private s
 ## Controlled Facebook launch
 
 Render an offline launch preview with `python -m agents.publication_preparation --preview-only`. The [first publication runbook](docs/FIRST_LIVE_PUBLICATION.md) covers reviewed preparation, manual editorial approval, and owner-authorized dispatch.
+
+## Custom comics
+
+Use the [custom comic upload guide](docs/CUSTOM_COMIC_UPLOAD.md) to prepare exact PNG or JPEG previews offline and save reviewed editions to private Storage.
