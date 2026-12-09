@@ -32,7 +32,7 @@ def render_banner() -> bytes:
     _text(draw, (540, 186), "A NEW VISION", 100, WHITE)
     _text(draw, (540, 296), "OF SPORTS.", 119, YELLOW)
     draw.rectangle((66, 1101, 1014, 1203), fill=YELLOW)
-    _text(draw, (540, 1152), "Football • Basketball • Live Data", 48, NAVY)
+    _subtitle(draw)
     _text(draw, (540, 1260), "Every Game. Every Second. Every Detail.", 38, WHITE)
 
     output = io.BytesIO()
@@ -43,6 +43,22 @@ def render_banner() -> bytes:
 def _text(draw, at, text, size, color):
     draw.text(at, text, font=ImageFont.load_default(size=size), fill=color, anchor="mm",
               stroke_width=1, stroke_fill=color)
+
+
+def _subtitle(draw):
+    # Draw the bullet marks explicitly because Pillow's bundled font lacks that glyph.
+    words = ("Football", "Basketball", "Live Data")
+    font = ImageFont.load_default(size=48)
+    widths = [draw.textlength(word, font=font) for word in words]
+    gap = 46
+    x = (SIZE[0] - sum(widths) - gap * (len(words) - 1)) / 2
+    for index, (word, width) in enumerate(zip(words, widths, strict=True)):
+        draw.text((x, 1152), word, font=font, fill=NAVY, anchor="lm", stroke_width=1, stroke_fill=NAVY)
+        x += width
+        if index < len(words) - 1:
+            center = x + gap / 2
+            draw.ellipse((center - 4, 1148, center + 4, 1156), fill=NAVY)
+            x += gap
 
 
 def _football(draw, x, y, radius):

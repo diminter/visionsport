@@ -80,7 +80,7 @@ begin
     if p_image_sha256 is not null then
         if p_content_type is null or p_content_type not in ('image/png','image/jpeg') or p_object_path is null
             or p_object_path <> p_key || '/' || p_image_sha256 ||
-                case when p_content_type = 'image/png' then '.png' else '.jpg' end
+                (case when p_content_type = 'image/png' then '.png' else '.jpg' end)
             or p_size_bytes is null or p_size_bytes not between 1 and 10000000 then
             raise exception 'Invalid media metadata' using errcode = '22023';
         end if;
