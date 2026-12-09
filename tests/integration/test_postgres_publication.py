@@ -83,7 +83,7 @@ def test_migration_creates_private_buckets_and_exposes_health():
         ],)).fetchone()[0] == 7
         db.execute("set role service_role")
         assert db.execute("select public.vs_schema_status()").fetchone()[0] == {
-            "version": "20261206000100", "tables_ready": True, "registry_ready": True,
+            "version": "20261209000100", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True,
         }
 
 
@@ -214,3 +214,127 @@ def test_transaction_rollback_keeps_row_and_audit_in_sync():
         with pytest.raises(psycopg.errors.CheckViolation):
             outcome(db, publication_key, claim_id, "published")
         assert state(db, publication_key) == "attempted"
+
+
+def managed_draft(db, *, schedule="2020-01-01T00:00:00+00:00"):
+    content_id, publication_key, approval_ref = key(), key(), key()
+    assert db.execute(
+        """select public.vs_save_publication_draft(
+            %s,'1',%s,%s,'Launch','Message',%s,'facebook','1482824814918153',null,null,null,null
+        )""",
+        (content_id, publication_key, FINGERPRINT, schedule),
+    ).fetchone()[0]
+    db.execute(
+        """insert into public.editorial_approvals
+            (reference,content_id,edition,fingerprint,approved_by,expires_at)
+            values (%s,%s,'1',%s,'editor',now()+interval '1 hour')""",
+        (approval_ref, content_id, FINGERPRINT),
+    )
+    return content_id, publication_key, approval_ref
+
+
+def authorize(db, draft):
+    content_id, publication_key, approval_ref = draft
+    return db.execute(
+        "select public.vs_authorize_dispatch(%s,'1',%s,%s,%s)",
+        (content_id, publication_key, FINGERPRINT, approval_ref),
+    ).fetchone()[0]
+
+
+def test_managed_edition_is_immutable_and_requires_dispatch():
+    with connect() as db:
+        content_id, publication_key, approval_ref = managed_draft(db)
+        db.execute("set role service_role")
+        sql = """select public.vs_save_publication_draft(
+            %s,'1',%s,%s,'Launch',%s,'2020-01-01T00:00:00+00:00','facebook','1482824814918153',null,null,null,null
+        )"""
+        values = (content_id, publication_key, FINGERPRINT)
+        assert db.execute(sql, (*values, "Message")).fetchone()[0]
+        with pytest.raises(psycopg.errors.RaiseException):
+            db.execute(sql, (*values, "Edited"))
+        with pytest.raises(psycopg.errors.RaiseException):
+            claim(db, publication_key)
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("select public.vs_claim_internal(%s,%s)", (publication_key, FINGERPRINT))
+        with pytest.raises(psycopg.errors.RaiseException):
+            authorize(db, (content_id, publication_key, "missing"))
+        claim_id = authorize(db, (content_id, publication_key, approval_ref))
+        assert authorize(db, (content_id, publication_key, approval_ref)) is None
+        assert state(db, publication_key) == "attempted"
+        assert db.execute(
+            "select content_id, edition, platform, approval_reference from public.publication_dispatches where claim_id = %s",
+            (claim_id,),
+        ).fetchone() == (content_id, "1", "facebook", approval_ref)
+        assert outcome(db, publication_key, claim_id, "published", "123_456")
+
+
+def test_revocation_committed_before_authorization_blocks_concurrent_dispatch():
+    from queue import Queue
+    from time import monotonic, sleep
+
+    worker_pid = Queue()
+    with connect() as operator:
+        draft = managed_draft(operator)
+
+        def worker():
+            with connect() as db:
+                db.execute("set role service_role")
+                worker_pid.put(db.info.backend_pid)
+                return authorize(db, draft)
+
+        def wait_until_locked(pid):
+            deadline = monotonic() + 8
+            while monotonic() < deadline:
+                with connect() as observer:
+                    row = observer.execute("select wait_event_type from pg_stat_activity where pid = %s", (pid,)).fetchone()
+                if row == ("Lock",):
+                    return
+                sleep(0.02)
+            pytest.fail("Dispatch did not wait for the approval row lock.")
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with operator.transaction():
+                operator.execute("update public.editorial_approvals set revoked = true where reference = %s", (draft[2],))
+                pending = pool.submit(worker)
+                wait_until_locked(worker_pid.get(timeout=5))
+            with pytest.raises(psycopg.errors.RaiseException):
+                pending.result(timeout=5)
+        assert operator.execute("select 1 from public.publication_registry where publication_key = %s", (draft[1],)).fetchone() is None
+
+
+def test_concurrent_dispatch_commits_only_one_attempt_and_recovers_unknown():
+    with connect() as db:
+        draft = managed_draft(db)
+    barrier = Barrier(4)
+
+    def contender(_):
+        with connect() as db:
+            db.execute("set role service_role")
+            barrier.wait(timeout=10)
+            return authorize(db, draft)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        winners = [claim_id for claim_id in pool.map(contender, range(4)) if claim_id]
+    assert len(winners) == 1
+    with connect() as db:
+        claim_id = winners[0]
+        assert db.execute("select count(*) from public.publication_attempts where claim_id = %s", (claim_id,)).fetchone()[0] == 1
+        db.execute("update public.editorial_approvals set revoked = true where reference = %s", (draft[2],))
+        assert state(db, draft[1]) == "attempted"
+        assert outcome(db, draft[1], claim_id, "unknown")
+        db.execute("select public.vs_reconcile(%s,%s,'incident-evidence','123_456')", (draft[1], claim_id))
+        assert state(db, draft[1]) == "published"
+
+
+def test_dispatch_rolls_back_with_attempt_and_audit_and_rejects_future_schedule():
+    with connect() as db:
+        due = managed_draft(db)
+        with pytest.raises(RuntimeError):
+            with db.transaction():
+                assert authorize(db, due)
+                raise RuntimeError("abort")
+        for table in ("publication_registry", "publication_attempts", "publication_dispatches"):
+            assert db.execute(f"select count(*) from public.{table} where publication_key = %s", (due[1],)).fetchone()[0] == 0
+        future = managed_draft(db, schedule="2999-01-01T00:00:00+00:00")
+        with pytest.raises(psycopg.errors.RaiseException):
+            authorize(db, future)

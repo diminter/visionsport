@@ -160,6 +160,12 @@ class FacebookClient:
     def get_page_identity(self) -> dict:
         return self._get("me", {"fields": "id,name"}, self._config.page_token)
 
+    def verify_post(self, post_id: str) -> bool:
+        if self._safe_id(post_id) is None:
+            return False
+        payload = self._get(post_id, {"fields": "id"}, self._config.page_token)
+        return self._safe_id(payload.get("id")) == post_id
+
     def publish_text(self, message: str) -> FacebookPublication:
         body = urlencode({"message": message}, encoding="utf-8").encode("ascii")
         payload = self._post("feed", body, "application/x-www-form-urlencoded; charset=UTF-8")

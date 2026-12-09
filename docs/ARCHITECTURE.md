@@ -42,3 +42,7 @@ See the [publisher guide](FACEBOOK_PUBLISHER.md) for the persistence contract an
 ## Durable Supabase persistence
 
 PostgreSQL RPCs claim publication keys and commit state transitions with append-only attempt events. Unknown attempts remain blocked until an operator records evidence. A trusted approval repository supplies exact-content approvals, and private Storage buckets hold content-addressed PNG and JPEG assets. Supabase diagnostics run separately from the FastAPI liveness check. See the [Supabase integration guide](SUPABASE_INTEGRATION.md).
+
+## Controlled publication lifecycle
+
+The preparation workflow stores an immutable edition and verified private media, and supplies an exact preview for editorial review. A database transaction locks the approval, claims the edition, and persists the dispatch authorization and attempt before the external Facebook request. The live workflow is gated by a protected GitHub Environment and separately enabled flags. Read-back verification follows durable outcome persistence. See the [runbook](FIRST_LIVE_PUBLICATION.md).

@@ -21,3 +21,6 @@ pytest-cache-files-*/
 # Supabase CLI local state
 supabase/.temp/
 supabase/.branches/
+
+# Locally rendered publication preview
+publication-preview/

@@ -1,0 +1,87 @@
+name: Controlled Facebook publication
+
+on:
+  workflow_dispatch:
+    inputs:
+      content_id:
+        description: Stored content ID
+        required: true
+        type: string
+      edition:
+        description: Stored edition
+        required: true
+        type: string
+      approval_reference:
+        description: Trusted editorial approval reference
+        required: true
+        type: string
+      live:
+        description: Request a live publication
+        default: false
+        type: boolean
+      confirmation:
+        description: Enter PUBLISH VISION SPORT for live publication
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visionsport-facebook-controlled-publication
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.live
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - run: python -m pip install -r requirements.txt
+      - name: Validate stored draft
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          PUBLICATION_CONTENT_ID: ${{ inputs.content_id }}
+          PUBLICATION_EDITION: ${{ inputs.edition }}
+          PUBLICATION_APPROVAL: ${{ inputs.approval_reference }}
+          AUTO_PUBLISH_ENABLED: 'false'
+          DRY_RUN: 'true'
+        run: python -m agents.live_publication
+
+  live:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.live
+    environment: facebook-live-publication
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - run: python -m pip install -r requirements.txt
+      - name: Execute one authorized publication
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FACEBOOK_APP_ID: ${{ secrets.FACEBOOK_APP_ID }}
+          FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
+          FACEBOOK_PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
+          FACEBOOK_PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_TOKEN }}
+          FACEBOOK_GRAPH_API_VERSION: ${{ vars.FACEBOOK_GRAPH_API_VERSION || 'v27.0' }}
+          PUBLICATION_CONTENT_ID: ${{ inputs.content_id }}
+          PUBLICATION_EDITION: ${{ inputs.edition }}
+          PUBLICATION_APPROVAL: ${{ inputs.approval_reference }}
+          PUBLICATION_CONFIRMATION: ${{ inputs.confirmation }}
+          PUBLICATION_MODE: live
+          AUTO_PUBLISH_ENABLED: ${{ vars.AUTO_PUBLISH_ENABLED || 'false' }}
+          DRY_RUN: ${{ vars.DRY_RUN || 'true' }}
+          VS_005_LIVE_AUTHORIZED: ${{ vars.VS_005_LIVE_AUTHORIZED || 'false' }}
+        run: python -m agents.live_publication
