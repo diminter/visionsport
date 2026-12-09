@@ -38,7 +38,7 @@ Then reconcile `unknown` through the trusted backend with the current claim ID a
 
 A trusted database owner records the approval and can revoke it. The API service role can read approvals but cannot create or revoke them, and ordinary clients have no access. Each approval references an immutable content edition and its exact publisher fingerprint. An edited message, changed banner bytes, or revised UTC schedule changes that fingerprint. The repository excludes revoked and expired records, and the publisher checks the fingerprint before claiming a write.
 
-Before production publishing, implement authenticated editorial and reconciliation procedures with separation of duties and an auditable identity. Coordinate approval revocation with claim and dispatch so an approval cannot be revoked unnoticed between its final read and dispatch. Test the hosted gateway and privileges in an approved nonproduction environment, then separately authorize activation. This milestone does not wire the adapters into an enabled publisher.
+VS-005 adds an owner-reviewed approval procedure and a transactional dispatch authorization boundary. Hosted gateway verification, environment protection, and separate owner authorization are required before the first live post. See the [first publication runbook](FIRST_LIVE_PUBLICATION.md).
 
 ## Storage and retention
 

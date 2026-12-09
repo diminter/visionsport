@@ -34,7 +34,8 @@
 - [x] VS-003 — Implement the Facebook publisher foundation, offline dry run, and guarded write path.
 - [x] VS-004 — Implement the durable Supabase registry, approval lookup, and private storage.
 - [ ] Apply reviewed migrations and verify hosted diagnostics after approval.
-- [ ] Establish editorial and operator authorization before live activation.
+- [x] VS-005 — Implement reviewed launch preparation and transactionally authorized dispatch.
+- [ ] Configure the protected environment, verify the hosted gateway, and authorize the first real publication.
 - [ ] Подключить X API
 - [ ] Реализовать Publishing Queue
 - [ ] Настроить защиту от дубликатов

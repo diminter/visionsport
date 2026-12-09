@@ -29,3 +29,7 @@ VS-003 implements the Facebook portion of the Social Media Publisher contract. T
 ## Persistent publication state
 
 Use the Supabase registry for durable claims and outcomes when production publishing is separately activated. Approval lookup is read-only to the publisher. Keep trusted database credentials out of ordinary content agents and record reconciliation evidence through the operator process. See the [Supabase integration guide](SUPABASE_INTEGRATION.md).
+
+## Controlled launch publication
+
+The preparation agent persists immutable drafts and never creates approvals. Editorial operators approve exact fingerprints. The live runner uses the transactionally authorized dispatch path for managed editions and reuses the publisher for Meta preflight and outcome handling. See the [first publication runbook](FIRST_LIVE_PUBLICATION.md).

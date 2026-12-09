@@ -36,3 +36,7 @@ Run `python -m agents.facebook_publisher` for an offline smoke test. Automatic p
 ## Supabase persistence
 
 See the [Supabase integration guide](docs/SUPABASE_INTEGRATION.md) for private storage, the durable publication registry, manual migrations, and the isolated PostgreSQL tests.
+
+## Controlled Facebook launch
+
+Render an offline launch preview with `python -m agents.publication_preparation --preview-only`. The [first publication runbook](docs/FIRST_LIVE_PUBLICATION.md) covers reviewed preparation, manual editorial approval, and owner-authorized dispatch.

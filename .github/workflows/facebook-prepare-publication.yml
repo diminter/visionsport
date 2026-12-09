@@ -1,0 +1,47 @@
+name: Prepare Facebook publication
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Immutable draft edition
+        required: true
+        default: '1'
+        type: string
+      scheduled_at_utc:
+        description: Publication schedule in ISO 8601 UTC
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - run: python -m pip install -r requirements.txt
+      - name: Save and verify the draft
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          PUBLICATION_EDITION: ${{ inputs.edition }}
+          PUBLICATION_SCHEDULE_UTC: ${{ inputs.scheduled_at_utc }}
+        run: python -m agents.publication_preparation
+      - uses: actions/upload-artifact@v6
+        with:
+          name: vision-sport-publication-preview
+          path: |
+            publication-preview/message.txt
+            publication-preview/banner.png
+            publication-preview/preview.json
+          if-no-files-found: error
+          retention-days: 7

@@ -6,7 +6,7 @@ from config.supabase import SupabaseConfig, SupabaseConfigurationError
 from database.supabase_client import SupabaseClient, SupabaseError
 from database.supabase_storage import BUCKETS
 
-SCHEMA_VERSION = "20261206000100"
+SCHEMA_VERSION = "20261209000100"
 SAFE_ERRORS = {
     "authentication_failed": "Verify the project secret key.",
     "access_denied": "Check backend privileges and bucket access.",
@@ -21,6 +21,7 @@ def check_connection(client: SupabaseClient) -> None:
     schema = client.json("GET", "/rest/v1/rpc/vs_schema_status")
     if not isinstance(schema, dict) or schema.get("version") != SCHEMA_VERSION or (
         schema.get("tables_ready") is not True or schema.get("registry_ready") is not True
+        or schema.get("lifecycle_ready") is not True
     ):
         raise SupabaseError("schema_mismatch")
     for bucket in BUCKETS:

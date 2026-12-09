@@ -46,7 +46,8 @@ class ContentType(StrEnum):
 
 @dataclass(frozen=True)
 class MediaAsset:
-    path: Path = field(repr=False)
+    path: Path | None = field(default=None, repr=False)
+    data: bytes | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -130,10 +131,13 @@ def _utc(value: object) -> bool:
 
 def _read_image(asset: MediaAsset, limit: int) -> tuple[bytes, str]:
     try:
-        if not asset.path.is_file():
+        if asset.data is not None and asset.path is None:
+            data = asset.data
+        elif asset.data is None and asset.path is not None and asset.path.is_file():
+            with asset.path.open("rb") as file:
+                data = file.read(limit + 1)
+        else:
             raise InvalidPublication("invalid_image")
-        with asset.path.open("rb") as file:
-            data = file.read(limit + 1)
         if len(data) > limit:
             raise InvalidPublication("image_too_large")
         with Image.open(io.BytesIO(data), formats=list(IMAGE_TYPES)) as image:
@@ -209,6 +213,7 @@ class FacebookPublisher:
         registry: PublicationRegistry | None = None,
         approval_lookup: Callable[[str], ApprovalRecord | None] | None = None,
         transport: Transport | None = None,
+        authorize_dispatch: Callable[[PublicationRequest, str], str | None] | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._policy = PublisherPolicy.from_env() if policy is None else policy
@@ -216,6 +221,7 @@ class FacebookPublisher:
         self._registry = registry
         self._approval_lookup = approval_lookup
         self._transport = transport
+        self._authorize_dispatch = authorize_dispatch
         self._clock = clock
 
     def execute(self, request: PublicationRequest) -> PublicationResult:
@@ -278,13 +284,17 @@ class FacebookPublisher:
 
         key = request.idempotency_key
         try:
-            claim_id = registry.claim(key, prepared.fingerprint)
+            if self._authorize_dispatch is None:
+                claim_id = registry.claim(key, prepared.fingerprint)
+            else:
+                claim_id = self._authorize_dispatch(request, prepared.fingerprint)
             if claim_id is None:
                 existing = registry.lookup(key)
                 if existing and existing.state in (RegistryState.ATTEMPTED, RegistryState.UNKNOWN):
                     return PublicationResult(PublicationStatus.PUBLISH_UNKNOWN, "reconciliation_required")
                 return PublicationResult(PublicationStatus.DUPLICATE, "publication_key_claimed")
-            registry.record_attempt(key, claim_id)
+            if self._authorize_dispatch is None:
+                registry.record_attempt(key, claim_id)
         except Exception:
             return PublicationResult(PublicationStatus.BLOCKED, "registry_unavailable")
 
