@@ -36,7 +36,7 @@ $$;
 
 revoke all on function public.vs_save_marketing_draft(text,text,text,text,text,text,timestamptz,text,text,text,text,text,bigint,text)
     from public, anon, authenticated, service_role;
-grant execute on function public.vs_save_marketing_draft(text,text,text,text,text,text,timestamptz,text,text,text,text,bigint,text)
+grant execute on function public.vs_save_marketing_draft(text,text,text,text,text,text,timestamptz,text,text,text,text,text,bigint,text)
     to service_role;
 
 alter function public.vs_schema_status() rename to vs_story_schema_status;
