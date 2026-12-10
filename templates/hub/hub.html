@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if csrf %}<meta name="csrf" content="{{ csrf }}">{% endif %}
+  <title>{{ title }} · Vision Sport</title>
+  <link rel="stylesheet" href="/admin-assets/hub.css"><script defer src="/admin-assets/hub.js"></script>
+</head>
+<body>
+{% macro select(name, caption, items, selected='', paired=false, blank=false) %}
+<label>{{ caption }}<select name="{{ name }}">
+{% if blank %}<option value="">All</option>{% endif %}
+{% for item in items %}{% set value = item[0] if paired else item %}
+<option value="{{ value }}"{% if selected == value %} selected{% endif %}>{{ item[1] if paired else label(value) }}</option>
+{% endfor %}
+</select></label>
+{% endmacro %}
+{% macro badge(value) %}<span class="status {{ value or '' }}">{{ label(value) }}</span>{% endmacro %}
+{% macro status_line() %}<p role="status" class="status-line"></p>{% endmacro %}
+{% macro agent_runs(items) %}
+{% if items %}
+<div class="table-wrap"><table><thead><tr><th>Agent</th><th>Status</th><th>Started (UTC)</th><th>Finished (UTC)</th></tr></thead><tbody>
+{% for row in items %}<tr><td>{{ row.agent_name }}</td><td>{{ badge(row.state) }}</td><td>{{ row.started_at }}</td><td>{{ row.finished_at or 'In progress' }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<p class="muted">{{ 'Agent run history is unavailable.' if items is none else 'No agent runs have been recorded.' }}</p>{% endif %}
+{% endmacro %}
+{% macro publication_table(items, detailed=false) %}
+{% if items %}
+<div class="table-wrap"><table><thead><tr><th>Publication</th><th>Category</th><th>State</th><th>{{ 'Attempt (UTC)' if detailed else 'Updated (UTC)' }}</th>{% if detailed %}<th>Platform</th><th>Facebook IDs</th><th>Reconciliation</th>{% endif %}</tr></thead><tbody>
+{% for row in items %}<tr>
+<td>{% if row.content_id %}<a href="/admin/content/{{ row.content_id|urlencode }}/{{ row.edition|urlencode }}">{{ row.content_id }} / {{ row.edition }}</a>{% else %}Unlinked edition{% endif %}{% if detailed %}<br><code>{{ row.publication_key }}</code>{% endif %}</td>
+<td>{{ label(row.campaign_category) }}</td><td>{{ badge(row.state) }}{% if detailed and row.reason %}<br>{{ label(row.reason) }}{% endif %}</td>
+<td>{{ (row.attempted_at if detailed else row.updated_at) or 'Unavailable' }}</td>
+{% if detailed %}<td>{{ label(row.platform) }}</td><td>Post: {{ row.post_id or '—' }}<br>Photo: {{ row.photo_id or '—' }}</td><td>{{ row.reconciliation }}</td>{% endif %}
+</tr>{% endfor %}
+</tbody></table></div>
+{% else %}<p class="muted">{{ 'Publication history is unavailable.' if items is none else 'No matching publication records.' }}</p>{% endif %}
+{% endmacro %}
+{% macro draft_table(items) %}
+{% if items %}
+<div class="table-wrap"><table><thead><tr><th>Title</th><th>Edition</th><th>Category</th><th>Scheduled (UTC)</th><th>Editorial status</th><th>Publication</th></tr></thead><tbody>
+{% for row in items %}<tr><td><a href="/admin/content/{{ row.content_id|urlencode }}/{{ row.edition|urlencode }}">{{ row.title }}</a>{% if row.market_id %}<br><small>Recruitment market linked</small>{% endif %}</td><td>{{ row.edition }}</td><td>{{ label(row.campaign_category) }}</td><td>{{ row.scheduled_at }}</td><td>{{ badge(row.approval_state) }}</td><td>{{ badge(row.publication_state) }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<p class="muted">No matching drafts.</p>{% endif %}
+{% endmacro %}
+<div class="loading" aria-hidden="true"></div>
+{% if page in ('login', 'error') %}
+<div class="login-shell"><main class="login">
+  <strong class="workspace-label">VISION SPORT · Global Live Sports Data &amp; Coverage</strong>
+  <h1>{{ 'Administrator sign in' if page == 'login' else 'Request status' }}</h1>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if page == 'login' %}
+  <form method="post" action="/admin/login">
+    <input type="hidden" name="csrf" value="{{ login_csrf }}">
+    <label>Email <input type="email" name="email" autocomplete="username" required maxlength="250"></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" maxlength="1024" required></label>
+    <button>Sign in</button>
+  </form>
+  {% else %}<a href="/admin">Return to dashboard</a>{% endif %}
+</main></div>
+{% else %}
+<a class="skip" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar"><a class="logo" href="/admin">VISION SPORT</a><small>Global Live Sports Data &amp; Coverage</small>
+<nav aria-label="Administration">{% for path,name in nav.items() if path != 'settings' or can_settings %}
+{% set active = (page.split('/')[0] == path) %}
+<a href="/admin{% if path %}/{{ path }}{% endif %}"{% if active %} aria-current="page"{% endif %}>{{ name }}</a>
+{% endfor %}</nav></aside>
+<div>
+<header class="top"><div aria-label="Breadcrumb"><a href="/admin">Workspace</a> / {{ title }}</div>
+<div class="role">{{ label(member.role) }} <form data-protected method="post" action="/admin/logout"><button class="secondary">Sign out</button></form></div>
+</header>
+<main class="content" id="main"{% if temporary %} data-preview-result{% endif %}>
+{% if request.state.synthetic_demo %}<div class="badge-demo">Synthetic demo data · local screenshot</div>{% endif %}
+<section class="hero"><h1>{% if page == 'content/preview' %}Draft preview{% elif page == 'content/form' %}Prepare publication{% elif page == 'recruitment/form' %}{{ 'Edit recruitment market' if market.id else 'New recruitment market' }}{% else %}{{ title }}{% endif %}</h1>
+{% if page == '' %}<p>Every Game. Every Second. Every Detail.</p>{% endif %}</section>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if page == '' %}
+<dl class="metrics">{% for key,name in metric_names.items() %}<div class="tile{% if key in ('unknown','pending') %} attention{% endif %}"><dt>{{ name }}</dt><dd>{{ metrics.get(key, 'Unavailable') }}</dd></div>{% endfor %}</dl>
+<section class="panel"><div class="panel-head"><h2>Recent publication activity</h2><a href="/admin/history">Publication history</a></div>{{ publication_table(rows) }}</section>
+<section class="panel"><h2>Latest agent runs</h2>{{ agent_runs(runs) }}</section>
+{% elif page == 'recruitment' %}
+<section class="panel"><div class="panel-head"><h2>Recruitment markets</h2>{% if can_manage %}<a class="button" href="/admin/recruitment/new">New market</a>{% endif %}</div>
+<form class="filters" method="get" action="/admin/recruitment">
+<label>Search <input name="q" value="{{ request.query_params.get('q','') }}" maxlength="80"></label>
+<label>ISO country code <input name="country_code" value="{{ request.query_params.get('country_code','') }}" maxlength="2"></label>
+{{ select('sport','Sport',sports,request.query_params.get('sport'),blank=true) }}
+{{ select('priority','Priority',priorities,request.query_params.get('priority'),blank=true) }}
+{{ select('status','Status',market_statuses,request.query_params.get('status'),blank=true) }}
+{{ select('archived','Records',[('','Current'),('1','Archived')],request.query_params.get('archived'),paired=true) }}
+<div><button class="secondary">Filter markets</button></div>
+</form>
+{% if rows %}<div class="table-wrap"><table><thead><tr><th>Market</th><th>Sport / competition</th><th>Demand</th><th>Priority</th><th>Status</th><th>Campaign</th><th>Actions</th></tr></thead><tbody>
+{% for row in rows %}<tr><td><strong>{{ row.country }} · {{ row.country_code }}</strong><br>{{ row.region }}</td><td>{{ label(row.sport) }}<br>{{ row.competition }}</td><td>{{ row.reporters_needed }}</td><td>{{ badge(row.priority) }}</td><td>{{ badge(row.status) }}</td><td>{{ row.campaign_reference or '—' }}</td><td>
+{% if not row.archived_at %}{% if can_manage %}<a href="/admin/recruitment/{{ row.id }}/edit">Edit</a>{% endif %}
+{% if can_edit %}<a href="/admin/content/new?market_id={{ row.id|urlencode }}">Create draft</a>{% endif %}
+{% if can_manage and row.status in ('covered','paused','closed') %}<form data-protected data-confirm="Archive this market?" action="/admin/recruitment/{{ row.id }}/archive" method="post"><button class="secondary">Archive</button></form>{% endif %}{% endif %}
+</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="muted">No recruitment markets match these filters.</p>{% endif %}</section>
+{% elif page == 'recruitment/form' %}
+<section class="panel"><form data-protected method="post" action="/admin/recruitment{% if market.id %}/{{ market.id }}/edit{% endif %}">
+<div class="fields">
+{% for field,name,limit in [('country','Country',100),('country_code','ISO country code',2),('region','City or region',100),('competition','League or competition',120)] %}
+<label>{{ name }} <input name="{{ field }}" value="{{ market.get(field,'') }}" maxlength="{{ limit }}" required></label>{% endfor %}
+{{ select('sport','Sport',sports,market.sport) }}
+<label>Reporters needed <input type="number" name="reporters_needed" min="0" max="10000" value="{{ market.get('reporters_needed',0) }}" required></label>
+{{ select('priority','Priority',priorities,market.priority or 'medium') }}{{ select('status','Recruitment status',market_statuses,market.status) }}
+<label>Campaign reference <input name="campaign_reference" maxlength="100" value="{{ market.campaign_reference or '' }}"></label>
+<label class="full">Public application URL <input type="url" name="application_url" maxlength="400" value="{{ market.application_url or '' }}"></label>
+<label class="full">Internal notes <textarea name="notes" maxlength="2000">{{ market.notes or '' }}</textarea></label>
+</div><button>Save market</button> <a class="button secondary" href="/admin/recruitment">Cancel</a>{{ status_line() }}</form></section>
+{% elif page in ('content','editorial') %}
+<section class="panel"><div class="panel-head"><h2>{{ 'Publication editions' if page == 'content' else 'Editorial review queue' }}</h2>{% if can_edit and page == 'content' %}<a class="button" href="/admin/content/new">New draft</a>{% endif %}</div>
+{% if page == 'content' %}<form class="filters" method="get"><label>Search <input name="q" value="{{ request.query_params.get('q','') }}" maxlength="80"></label>
+{{ select('category','Campaign category',categories,request.query_params.get('category'),paired=true,blank=true) }}<div><button class="secondary">Filter drafts</button></div></form>{% else %}
+<p class="notice">A review request does not authorize publication. A trusted database owner must approve the exact edition and fingerprint.</p>{% endif %}
+{{ draft_table(rows) }}</section>
+{% elif page == 'content/form' %}
+<section class="panel"><form action="/admin/content" data-protected method="post" enctype="multipart/form-data">
+<div class="fields">
+<label>Content ID <input name="content_id" value="{{ values.content_id or '' }}" maxlength="80" required></label>
+<label>New edition <input name="edition" value="{{ values.edition or '' }}" maxlength="80" required></label>
+{{ select('category','Campaign category',categories,values.category,paired=true) }}
+<label class="full">Publication title <input name="title" value="{{ values.title or '' }}" maxlength="200" required></label>
+<label class="full">Publication text <textarea name="message" maxlength="30000" required>{{ values.message or '' }}</textarea></label>
+<label>Schedule (ISO 8601 UTC) <input name="scheduled_at" value="{{ values.scheduled_at or '' }}" placeholder="2026-12-10T18:00:00Z" required></label>
+<label>Target platform <input value="Facebook" readonly></label>
+<label>Destination Page <input value="Vision Sport · {{ page_id }}" readonly></label>
+<label>Recruitment market ID (optional) <input name="market_id" value="{{ values.market_id or '' }}" maxlength="36"></label>
+{% set original_edition = revision.edition if revision else values.original_edition %}
+{% if original_edition %}<input type="hidden" name="original_edition" value="{{ original_edition }}">{% endif %}
+<label>Media source <select name="mode" data-media-mode>
+{% for value,text in [('text','Text only'),('manual','Manual upload'),('template','Template generated'),('reuse','Reuse verified artwork')] if value != 'reuse' or original_edition %}
+<option value="{{ value }}"{% if values.mode == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+</select></label>
+<label data-for-mode="manual">PNG or JPEG, max 10 MB <input name="artwork" type="file" accept="image/png,image/jpeg"></label>
+<label data-for-mode="manual">Artwork dimensions <select name="normalize"><option value="">Keep original aspect ratio</option><option value="yes"{% if values.normalize == 'yes' %} selected{% endif %}>Fit 1080 × 1350</option></select></label>
+<div data-for-mode="template">{{ select('template','Visual template',templates,values.template) }}</div>
+</div>
+<button name="action" value="preview" class="secondary">Preview final draft</button>
+<button name="action" value="save">Save immutable edition</button>{{ status_line() }}
+</form></section>
+{% elif page == 'content/preview' %}
+{% if temporary %}<p class="notice">Preview only. This edition has not been saved. Return to the form to save it. If needed, reselect the source image.</p><a class="button secondary" id="back-to-form" href="/admin/content/new">Back to Content Studio</a>{% endif %}
+<div class="columns"><section class="panel"><h2>{{ draft.title }}</h2><p class="message">{{ draft.message }}</p>
+<dl><dt>Edition</dt><dd>{{ draft.content_id }} / {{ draft.edition }}</dd><dt>Category</dt><dd>{{ label(draft.campaign_category) }}</dd>
+<dt>Schedule (UTC)</dt><dd>{{ draft.scheduled_at.isoformat() }}</dd><dt>Destination</dt><dd>{{ label(draft.platform) }} · {{ draft.page_id }}</dd>
+<dt>Approval state</dt><dd>{{ badge(metadata.get('approval_state', 'preview only')) }}</dd>
+<dt>Publication fingerprint</dt><dd><code>{{ draft.fingerprint }}</code></dd>
+{% if draft.media %}<dt>Image SHA-256</dt><dd><code>{{ draft.media.sha256 }}</code></dd>{% endif %}</dl>
+{% if not temporary and can_edit %}<div class="actions">
+<a href="/admin/content/new?content_id={{ draft.content_id|urlencode }}&edition={{ draft.edition|urlencode }}">Create revised edition</a>
+<form data-protected data-confirm="Submit this exact edition for editorial review?" action="/admin/content/{{ draft.content_id }}/{{ draft.edition }}/review" method="post"><button>Request review</button>{{ status_line() }}</form>
+</div>{% endif %}
+<p class="muted">Final approval is recorded separately by a trusted database owner using this exact fingerprint.</p></section>
+<section class="panel"><h2>Final artwork</h2>{% if artwork %}<img class="artwork" src="{{ artwork }}" alt="Final publication artwork">{% else %}<p class="muted">Text-only publication.</p>{% endif %}</section></div>
+{% elif page == 'history' %}
+<section class="panel"><h2>Publication records</h2><form class="filters" method="get">
+{{ select('platform','Platform',['facebook'],request.query_params.get('platform'),blank=true) }}
+{{ select('category','Campaign category',categories,request.query_params.get('category'),paired=true,blank=true) }}
+{{ select('state','State',publication_states,request.query_params.get('state'),blank=true) }}
+<label>Updated from (UTC) <input type="date" name="from" value="{{ request.query_params.get('from','') }}"></label>
+<label>Updated through (UTC) <input type="date" name="through" value="{{ request.query_params.get('through','') }}"></label>
+<div><button class="secondary">Filter history</button></div></form>{{ publication_table(rows,true) }}</section>
+{% elif page == 'calendar' %}
+<section class="panel"><h2>Scheduled editions</h2><form class="filters" method="get">
+{{ select('view','Period',['month','week'],view) }}<label>Focus date <input type="date" name="date" value="{{ day.isoformat() }}"></label>
+<label>IANA timezone <input name="timezone" value="{{ zone }}" placeholder="Europe/Warsaw"></label><div><button class="secondary">Show period</button></div>
+</form>{% for row in rows %}<div class="calendar-day"><a href="/admin/content/{{ row.content_id|urlencode }}/{{ row.edition|urlencode }}">{{ row.title }}</a> · {{ badge(row.publication_state) }}
+<br>{{ row.local_time }} · UTC {{ row.scheduled_at }} · {{ label(row.campaign_category) }}{% if row.market_id %} · Recruitment market linked{% endif %}</div>
+{% else %}<p class="muted">No editions scheduled in this period.</p>{% endfor %}</section>
+{% elif page == 'agents' %}
+<div class="columns"><section class="panel"><h2>Implemented</h2><ul>{% for agent in implemented %}<li>{{ agent }}</li>{% endfor %}</ul></section>
+<section class="panel"><h2>Planned</h2><ul>{% for agent in planned %}<li>{{ agent }}</li>{% endfor %}</ul></section></div>
+<section class="panel"><h2>Recorded agent runs</h2>{{ agent_runs(runs) }}</section>
+{% elif page == 'system' %}
+<section class="panel"><h2>Service checks</h2><dl>{% for key,value in checks.items() %}<dt>{{ key }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></section>
+<section class="panel"><h2>Latest recorded agent runs</h2>{{ agent_runs(runs) }}</section>
+{% elif page == 'settings' %}
+<section class="panel"><h2>Access and publication controls</h2><p>Administrator accounts and roles are provisioned by a trusted operator. Publishing uses the controlled GitHub workflow.</p></section>
+{% elif planned_note %}
+<section class="panel"><h2>Planned</h2><p>{{ planned_note }}</p></section>
+{% endif %}
+{% if pagination %}<nav class="pager" aria-label="Pagination">
+{% if pagination.previous %}<a class="button secondary" href="{{ pagination.previous }}">Previous page</a>{% endif %}
+<span>Page {{ page_number }}</span>{% if pagination.next %}<a class="button secondary" href="{{ pagination.next }}">Next page</a>{% endif %}
+</nav>{% endif %}
+</main></div></div>
+{% endif %}
+</body></html>

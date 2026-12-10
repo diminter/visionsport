@@ -83,7 +83,7 @@ def test_migration_creates_private_buckets_and_exposes_health():
         ],)).fetchone()[0] == 7
         db.execute("set role service_role")
         assert db.execute("select public.vs_schema_status()").fetchone()[0] == {
-            "version": "20261209000300", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True, "marketing_ready": True,
+            "version": "20261210000100", "tables_ready": True, "registry_ready": True, "lifecycle_ready": True, "marketing_ready": True, "hub_ready": True,
         }
 
 
@@ -421,3 +421,54 @@ def test_marketing_category_is_immutable_and_does_not_modify_legacy_drafts():
                           (content_id,)).fetchone() == ("global-recruitment",)
         assert db.execute("select campaign_category from public.content_items where content_id = %s",
                           (legacy_id,)).fetchone() == (None,)
+
+
+def test_hub_roles_rate_limit_and_review_request_privileges():
+    with connect() as db:
+        user_id = uuid4()
+        db.execute("insert into public.hub_members values (%s,'editor',true,'editor@example.invalid')", (user_id,))
+        db.execute("set role authenticated")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("select * from public.hub_members")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("select public.vs_hub_login_attempt('global')")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("insert into public.hub_review_requests values (null,null,null,null)")
+        db.execute("set role service_role")
+        for _ in range(8):
+            assert db.execute("select public.vs_hub_login_attempt(%s)", (str(user_id),)).fetchone()[0] is True
+        assert db.execute("select public.vs_hub_login_attempt(%s)", (str(user_id),)).fetchone()[0] is False
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("update public.hub_members set role='owner'")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("insert into public.editorial_approvals (reference) values ('forbidden')")
+
+
+def test_hub_market_link_is_atomic_and_immutable():
+    from psycopg.types.json import Jsonb
+
+    content_id, publication_key = key(), key()
+    payload = {
+        "p_content_id": content_id, "p_edition": "1", "p_key": publication_key,
+        "p_fingerprint": FINGERPRINT, "p_title": "Recruitment", "p_message": "Synthetic",
+        "p_scheduled_at": "2026-12-10T12:00:00Z", "p_platform": "facebook",
+        "p_page_id": "1482824814918153", "p_category": "global-recruitment",
+    }
+    with connect() as db:
+        db.execute("set role service_role")
+        market_id = db.execute("""
+            insert into public.recruitment_markets
+                (country,country_code,region,sport,competition,reporters_needed,priority,status)
+            values ('Poland','PL','Warsaw','football','Synthetic',4,'high','active') returning id
+        """).fetchone()[0]
+        with pytest.raises(psycopg.errors.InvalidParameterValue):
+            db.execute("select public.vs_save_market_draft(%s,%s)", (Jsonb(payload), uuid4()))
+        assert db.execute("select count(*) from public.content_items where content_id=%s", (content_id,)).fetchone()[0] == 0
+        assert db.execute("select public.vs_save_market_draft(%s,%s)", (Jsonb(payload), market_id)).fetchone()[0]
+        assert db.execute("select public.vs_save_market_draft(%s,%s)", (Jsonb(payload), market_id)).fetchone()[0]
+        with pytest.raises(psycopg.DatabaseError) as error:
+            db.execute("select public.vs_save_market_draft(%s,%s)", (Jsonb(payload), uuid4()))
+        assert error.value.sqlstate == "PT409"
+        row = db.execute("select market_id,approval_state from public.hub_drafts where content_id=%s", (content_id,)).fetchone()
+        assert row == (market_id, "awaiting review")
+        assert db.execute("select active_markets,reporter_demand from public.hub_metrics").fetchone() == (1, 4)

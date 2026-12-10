@@ -64,3 +64,8 @@
 - [ ] Реализовать Marketing Agent
 - [ ] Создать еженедельные отчеты
 - [ ] Добавить анализ эффективности контента
+
+## VS-006 — Global Recruitment & Marketing Hub
+
+- [x] Add authenticated recruitment, Content Studio, calendar, review, and publication history.
+- [ ] Verify authorized hosted migration and Render deployment.

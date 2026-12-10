@@ -44,3 +44,7 @@ Render an offline launch preview with `python -m agents.publication_preparation 
 ## Universal Marketing Content Studio
 
 Use the [Custom Media Upload guide](docs/CUSTOM_MEDIA_UPLOAD.md) to prepare exact PNG or JPEG previews offline and save reviewed editions to private Storage.
+
+## Administration dashboard
+
+See [Admin Dashboard](docs/ADMIN_DASHBOARD.md) for recruitment, Content Studio, editorial review, history, and local setup.

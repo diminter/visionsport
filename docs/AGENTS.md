@@ -37,3 +37,7 @@ The preparation agent persists immutable drafts and never creates approvals. Edi
 ## Marketing content preparation
 
 Pass local upload bytes or a template through the media-source contract. Content preparation validates and previews the final file and can persist it privately. Editorial approval remains a separate operator action. See the [Custom Media Upload guide](CUSTOM_MEDIA_UPLOAD.md).
+
+## Administration dashboard
+
+Use the Hub to prepare and request review of editions. Agent statuses are read-only and use actual stored runs. Publish only through the controlled workflow.

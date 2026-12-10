@@ -44,8 +44,9 @@ def parse_schedule(value: str) -> datetime:
 
 
 class SupabaseDraftRepository:
-    def __init__(self, client: SupabaseClient) -> None:
+    def __init__(self, client: SupabaseClient, *, market_id: str | None = None) -> None:
         self._client = client
+        self._market_id = market_id
 
     def save(self, draft: PublicationDraft) -> None:
         media = draft.media
@@ -61,6 +62,9 @@ class SupabaseDraftRepository:
         if draft.campaign_category is not None:
             function = "vs_save_marketing_draft"
             fields["p_category"] = draft.campaign_category.value
+        if self._market_id is not None:
+            function = "vs_save_market_draft"
+            fields = {"p_draft": fields, "p_market": self._market_id}
         if self._client.rpc(function, fields) is not True:
             raise SupabaseError("invalid_draft_response")
 
