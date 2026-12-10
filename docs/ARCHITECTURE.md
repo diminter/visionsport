@@ -52,3 +52,7 @@ The preparation workflow stores an immutable edition and verified private media,
 The preparation service accepts uploaded bytes through a media-source contract, normalizes manual images, and uses the existing draft and private Storage adapters. Offline previews carry the exact output bytes and fingerprint. The dispatch transaction locks the story as well as the edition so an unresolved attempt cannot be bypassed with a new edition.
 
 Categorized drafts bind the campaign category into the approval fingerprint and persist it as immutable edition metadata. Select the launch or corporate template, upload a PNG or JPEG, or prepare a text-only draft.
+
+## Administration dashboard
+
+The FastAPI Hub checks membership and role server-side, uses hashed opaque sessions, and reuses the immutable draft, private media, and editorial approval architecture. Recruitment links attach atomically to editions. The browser never dispatches publication.

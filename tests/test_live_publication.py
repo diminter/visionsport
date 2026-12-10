@@ -58,7 +58,7 @@ class HostedFixture:
         path = urlsplit(request.full_url).path
         method = request.get_method()
         if path.endswith("/vs_schema_status"):
-            return pack({"version": SCHEMA_VERSION, "tables_ready": True, "registry_ready": True, "lifecycle_ready": True, "marketing_ready": True})
+            return pack({"version": SCHEMA_VERSION, "tables_ready": True, "registry_ready": True, "lifecycle_ready": True, "marketing_ready": True, "hub_ready": True})
         if "/bucket/" in path:
             return pack({"id": path.split("/")[-1], "public": False})
         if path.endswith("/content_items"):

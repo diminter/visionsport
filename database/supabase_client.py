@@ -55,13 +55,15 @@ class SupabaseClient:
 
     def request(
         self, method: str, path: str, *, data: bytes | None = None,
-        headers: dict[str, str] | None = None, limit: int = 1024 * 1024,
+        headers: dict[str, str] | None = None, limit: int = 1024 * 1024, api_key: str | None = None,
     ) -> bytes:
-        if not path.startswith(("/rest/v1/", "/storage/v1/")):
+        if not path.startswith(("/rest/v1/", "/storage/v1/")) and not (
+            path == "/auth/v1/token?grant_type=password" and api_key is not None
+        ):
             raise SupabaseError("invalid_path")
         request = Request(self._config.url + path, data=data, method=method, headers=headers or {})
         # The gateway accepts current server keys in apikey. They are opaque strings.
-        request.add_unredirected_header("apikey", self._config.secret_key)
+        request.add_unredirected_header("apikey", api_key if api_key is not None else self._config.secret_key)
         try:
             with self._transport(request, self._timeout) as response:
                 status = getattr(response, "status", 200)
@@ -104,3 +106,17 @@ class SupabaseClient:
 
     def rpc(self, name: str, arguments: dict) -> object:
         return self.json("POST", f"/rest/v1/rpc/{name}", payload=arguments)
+
+    def auth_password(self, publishable_key: str, email: str, password: str) -> str:
+        raw = self.request(
+            "POST", "/auth/v1/token?grant_type=password",
+            api_key=publishable_key, headers={"Content-Type": "application/json"},
+            data=json.dumps({"email": email, "password": password}).encode("utf-8"),
+        )
+        try:
+            identifier = json.loads(raw)["user"]["id"]
+            if not isinstance(identifier, str):
+                raise ValueError
+            return identifier
+        except (ValueError, KeyError, TypeError):
+            raise SupabaseError("invalid_auth_response") from None
