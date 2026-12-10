@@ -33,3 +33,7 @@ Use the Supabase registry for durable claims and outcomes when production publis
 ## Controlled launch publication
 
 The preparation agent persists immutable drafts and never creates approvals. Editorial operators approve exact fingerprints. The live runner uses the transactionally authorized dispatch path for managed editions and reuses the publisher for Meta preflight and outcome handling. See the [first publication runbook](FIRST_LIVE_PUBLICATION.md).
+
+## Marketing content preparation
+
+Pass local upload bytes or a template through the media-source contract. Content preparation validates and previews the final file and can persist it privately. Editorial approval remains a separate operator action. See the [Custom Media Upload guide](CUSTOM_MEDIA_UPLOAD.md).

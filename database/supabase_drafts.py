@@ -6,6 +6,8 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 from uuid import UUID
 
+from config.marketing import CampaignCategory
+from database.publication_registry import PublicationReconciliationRequired
 from database.supabase_client import SupabaseClient, SupabaseError
 from database.supabase_storage import StoredMedia
 
@@ -23,6 +25,7 @@ class PublicationDraft:
     fingerprint: str
     media: StoredMedia | None = None
     size_bytes: int | None = None
+    campaign_category: CampaignCategory | None = None
 
 
 def validate_identity(content_id: str, edition: str) -> None:
@@ -46,14 +49,19 @@ class SupabaseDraftRepository:
 
     def save(self, draft: PublicationDraft) -> None:
         media = draft.media
-        if self._client.rpc("vs_save_publication_draft", {
+        fields = {
             "p_content_id": draft.content_id, "p_edition": draft.edition, "p_key": draft.publication_key,
             "p_fingerprint": draft.fingerprint, "p_title": draft.title, "p_message": draft.message,
             "p_scheduled_at": draft.scheduled_at.isoformat(), "p_platform": draft.platform,
             "p_page_id": draft.page_id, "p_image_sha256": media.sha256 if media else None,
             "p_object_path": media.object_path if media else None, "p_content_type": media.content_type if media else None,
             "p_size_bytes": draft.size_bytes,
-        }) is not True:
+        }
+        function = "vs_save_publication_draft"
+        if draft.campaign_category is not None:
+            function = "vs_save_marketing_draft"
+            fields["p_category"] = draft.campaign_category.value
+        if self._client.rpc(function, fields) is not True:
             raise SupabaseError("invalid_draft_response")
 
     def load(self, content_id: str, edition: str) -> PublicationDraft | None:
@@ -61,7 +69,7 @@ class SupabaseDraftRepository:
         filters = {"content_id": f"eq.{content_id}", "edition": f"eq.{edition}"}
         query = urlencode({
             **filters, "publication_key": "not.is.null", "limit": 1,
-            "select": "content_id,edition,title,message,scheduled_at,platform,destination_page_id,publication_key,fingerprint,image_sha256",
+            "select": "content_id,edition,title,message,scheduled_at,platform,destination_page_id,publication_key,fingerprint,image_sha256,campaign_category",
         })
         rows = self._client.json("GET", f"/rest/v1/content_items?{query}")
         if rows == []:
@@ -74,9 +82,11 @@ class SupabaseDraftRepository:
             if not all(re.fullmatch(r"[a-f0-9]{64}", value) for value in (key, fingerprint)):
                 raise ValueError
             media, size = self._load_media(filters, key, row["image_sha256"])
+            category = row.get("campaign_category")
             return PublicationDraft(
                 content_id, edition, row["title"], row["message"], parse_schedule(row["scheduled_at"]),
                 row["platform"], row["destination_page_id"], key, fingerprint, media, size,
+                CampaignCategory(category) if category is not None else None,
             )
         except (ValueError, TypeError, KeyError):
             raise SupabaseError("invalid_draft_response") from None
@@ -103,10 +113,15 @@ class SupabaseDraftRepository:
         return rows[0]
 
     def authorize_dispatch(self, draft: PublicationDraft, approval_reference: str) -> str | None:
-        result = self._client.rpc("vs_authorize_dispatch", {
-            "p_content_id": draft.content_id, "p_edition": draft.edition, "p_key": draft.publication_key,
-            "p_fingerprint": draft.fingerprint, "p_approval": approval_reference,
-        })
+        try:
+            result = self._client.rpc("vs_authorize_dispatch", {
+                "p_content_id": draft.content_id, "p_edition": draft.edition, "p_key": draft.publication_key,
+                "p_fingerprint": draft.fingerprint, "p_approval": approval_reference,
+            })
+        except SupabaseError as exc:
+            if exc.status == 409:
+                raise PublicationReconciliationRequired() from None
+            raise
         if result is None:
             return None
         try:

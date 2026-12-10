@@ -1,6 +1,6 @@
 # Vision Sport
 
-Vision Sport is an automated football and basketball media platform. The foundation provides a FastAPI service, a health check, and a Python 3.12 CI workflow.
+VISION SPORT is a global live sports data and coverage company. Its work spans real-time sports data collection, live stadium coverage, global sports reporter recruitment, international network expansion, cooperation with sports federations, clubs, and organizations, and sports marketing and brand development. Sports comics are one editorial and marketing category. The foundation provides a FastAPI service, a health check, and a Python 3.12 CI workflow.
 
 ## Run locally
 
@@ -40,3 +40,7 @@ See the [Supabase integration guide](docs/SUPABASE_INTEGRATION.md) for private s
 ## Controlled Facebook launch
 
 Render an offline launch preview with `python -m agents.publication_preparation --preview-only`. The [first publication runbook](docs/FIRST_LIVE_PUBLICATION.md) covers reviewed preparation, manual editorial approval, and owner-authorized dispatch.
+
+## Universal Marketing Content Studio
+
+Use the [Custom Media Upload guide](docs/CUSTOM_MEDIA_UPLOAD.md) to prepare exact PNG or JPEG previews offline and save reviewed editions to private Storage.
